@@ -5,6 +5,11 @@ import {
   FileText,
   Settings,
   Layers,
+  Check,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  SunMoon,
 } from "lucide-react";
 import Brand from "./Brand";
 import Marketing from "./Marketing";
@@ -18,13 +23,22 @@ import "./style.css";
 import PdfPage from "./PdfPage";
 
 type Account = { id: string; email: string };
+type Layout =
+  | (Definition & { kind?: "structured" })
+  | {
+      kind: "html";
+      title: string;
+      html: string;
+      sample: Record<string, unknown>;
+      page: Page;
+    };
 type Template = {
   id: string;
-  draft: Definition;
+  draft: Layout;
   updated: number;
   published: number | null;
 };
-type Version = { version: number; definition: Definition; created: number };
+type Version = { version: number; definition: Layout; created: number };
 type Job = {
   id: string;
   format?: string;
@@ -34,9 +48,10 @@ type Job = {
   error?: string;
   download?: string;
 };
-type Key = { id: string; name: string; created: number };
+type Key = { enabled: number; id: string; name: string; created: number };
 type Usage = { used: number; quota: number; resetsAt: number };
 type Integrations = {
+  dynamicRendering?: boolean;
   ai: boolean;
   billing: boolean;
   object: boolean;
@@ -109,27 +124,12 @@ function Badge({ children }: { children: ReactNode }) {
     </span>
   );
 }
-function Nav() {
-  return (
-    <header className="site-nav shell">
-      <Brand />
-      <nav>
-        <button type="button" data-theme-toggle>
-          Theme
-        </button>
-        <a href="/playground">Playground</a>
-        <a href="/docs">API docs</a>
-        <a className="button small" href="/app">
-          Open workspace <span aria-hidden="true">→</span>
-        </a>
-      </nav>
-    </header>
-  );
-}
 function Access({ onAccount }: { onAccount: (account: Account) => void }) {
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [visible, setVisible] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -150,56 +150,123 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
     }
   }
   return (
-    <>
-      <Nav />
-      <main className="shell access">
-        <div>
-          <h1>
-            Your documents,
+    <main className="auth-shell">
+      <aside className="auth-story" aria-label="About DocKiln">
+        <Brand />
+        <div className="auth-pitch">
+          <h2>
+            Your documents.
             <br />
-            <em>ready to work.</em>
-          </h1>
-          <p>Sign in to manage templates, generation jobs and your API.</p>
+            <span>Ready to deliver.</span>
+          </h2>
+          <p>
+            Take a document from its first template to the PDF your customer
+            receives.
+          </p>
+          <ul>
+            {[
+              "Design and version reusable templates",
+              "Generate PDFs from your own data",
+              "Connect your workflow with the REST API",
+            ].map((item) => (
+              <li key={item}>
+                <Check aria-hidden="true" />
+                {item}
+              </li>
+            ))}
+          </ul>
         </div>
-        <form className="card auth" onSubmit={submit}>
-          <h2>{register ? "Create a workspace" : "Sign in to DocKiln"}</h2>
-          <label>
-            Email
-            <input type="email" name="email" autoComplete="email" required />
-          </label>
-          <label>
-            Password
+        <small>© {new Date().getFullYear()} DocKiln</small>
+      </aside>
+      <section className="auth-side" aria-labelledby="auth-title">
+        <header className="auth-utility">
+          <div className="auth-mobile-brand">
+            <Brand />
+          </div>
+          <button
+            type="button"
+            data-theme-toggle
+            aria-label="Switch color theme"
+          >
+            <SunMoon aria-hidden="true" />
+          </button>
+        </header>
+        <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+          <h1 id="auth-title">
+            {register ? "Create your workspace" : "Welcome back"}
+          </h1>
+          <p>
+            {register
+              ? "Start with a template and generate your first document."
+              : "Sign in to your DocKiln workspace."}
+          </p>
+          <label htmlFor="workspace-email">Email</label>
+          <input
+            id="workspace-email"
+            ref={emailInput}
+            type="email"
+            name="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="you@company.com"
+            required
+          />
+          <label htmlFor="workspace-password">Password</label>
+          <div className="auth-password">
             <input
-              type="password"
+              key={register ? "new" : "current"}
+              id="workspace-password"
+              type={visible ? "text" : "password"}
               name="password"
               minLength={12}
-              autoComplete={register ? "new-password" : "current-password"}
               required
+              autoComplete={register ? "new-password" : "current-password"}
+              aria-describedby={register ? "password-hint" : undefined}
             />
-          </label>
+            <button
+              type="button"
+              aria-label={visible ? "Hide password" : "Show password"}
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? (
+                <EyeOff aria-hidden="true" />
+              ) : (
+                <Eye aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {register && (
+            <small id="password-hint">Use at least 12 characters.</small>
+          )}
           {error && (
-            <p role="alert" className="message error">
+            <p className="auth-error" role="alert">
               {error}
             </p>
           )}
-          <button className="button" disabled={busy}>
+          <button className="button auth-submit" type="submit" disabled={busy}>
             {busy ? "Please wait…" : register ? "Create workspace" : "Sign in"}
+            <ArrowRight aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setRegister(!register);
-              setError("");
-            }}
-          >
-            {register
-              ? "Already have a workspace? Sign in"
-              : "New to DocKiln? Create a workspace"}
-          </button>
+          <div className="auth-switch">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setRegister(!register);
+                setVisible(false);
+                setError("");
+                emailInput.current?.focus();
+              }}
+            >
+              {register ? "Already have a workspace? " : "New to DocKiln? "}
+              <span>{register ? "Sign in" : "Create a workspace"}</span>
+            </button>
+          </div>
         </form>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }
 function PageFields({
@@ -324,6 +391,52 @@ function Preview({ draft, sample }: { draft: Definition; sample: string }) {
     </aside>
   );
 }
+function HtmlPreview({ draft, sample }: { draft: Layout; sample: string }) {
+  const [image, setImage] = useState(""),
+    [message, setMessage] = useState("Preparing preview…");
+  useEffect(() => {
+    const controller = new AbortController();
+    let url = "";
+    setImage("");
+    setMessage("Preparing preview…");
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/v1/preview-image", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ definition: draft, data: objectJson(sample) }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw Error((await response.json()).error);
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setImage(url);
+        setMessage("");
+      } catch (e) {
+        if (!controller.signal.aborted) setMessage(errorText(e));
+      }
+    }, 650);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [draft, sample]);
+  return (
+    <section className="card">
+      <h2>HTML preview</h2>
+      {message && <p role="status">{message}</p>}
+      {image && (
+        <img
+          src={image}
+          width="100%"
+          alt="Rendered HTML template with sample data"
+        />
+      )}
+    </section>
+  );
+}
 function Workspace({
   account,
   logout,
@@ -345,12 +458,13 @@ function Workspace({
     [imagePreview],
   );
   const [editing, edit] = useState<Template>();
-  const [draft, setDraft] = useState<Definition>(presets[0]);
+  const [draft, setDraft] = useState<Layout>(presets[0]);
   const [sample, setSample] = useState("{}");
   const [versions, setVersions] = useState<Version[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [invoiceInfo, setInvoiceInfo] = useState<string>("");
   const [keys, setKeys] = useState<Key[]>([]);
   const [hook, setHook] = useState<Hook>();
   const [config, setConfig] = useState<Integrations>();
@@ -361,6 +475,7 @@ function Workspace({
     prefix?: string;
     region?: string;
   }>({});
+  const [provider, setProvider] = useState("s3");
   const [source, setSource] = useState("Template");
   const [generation, setGeneration] = useState("");
   const [values, setValues] = useState("{}");
@@ -384,7 +499,14 @@ function Workspace({
     setKeys(a);
     setHook(b);
     setConfig(c);
-    setStorage(await api("/storage"));
+    const saved = await api<{
+      bucket?: string;
+      region?: string;
+      prefix?: string;
+      provider?: string;
+    }>("/storage");
+    setStorage(saved);
+    setProvider(saved.provider || "s3");
   }
   useEffect(() => {
     Promise.all([refresh(), settings()]).catch((e) => setError(errorText(e)));
@@ -643,6 +765,23 @@ function Workspace({
                   ))}
               </div>
               <h2>Workspace templates</h2>
+              <button
+                onClick={() =>
+                  run(async () => {
+                    await open(
+                      await api<Template>("/templates", "POST", {
+                        kind: "html",
+                        title: "HTML document",
+                        html: "<h1>{{title}}</h1>",
+                        sample: { title: "Order summary" },
+                      }),
+                    );
+                    await refresh();
+                  })
+                }
+              >
+                New HTML template
+              </button>
               {templates.length === 0 && (
                 <p>Choose a starter to create your first draft.</p>
               )}
@@ -710,62 +849,93 @@ function Workspace({
                 }}
               >
                 <section className="card">
-                  <div className="fields">
-                    {(
-                      [
-                        "title",
-                        "subtitle",
-                        "person",
-                        "footer",
-                        "accent",
-                        "rows",
-                      ] as const
-                    ).map((key, i) => (
-                      <label key={key}>
-                        {
-                          [
-                            "Title",
-                            "Recipient heading",
-                            "Recipient mapping",
-                            "Closing text",
-                            "Accent color",
-                            "Repeating array path",
-                          ][i]
-                        }
+                  {draft.kind === "html" ? (
+                    <>
+                      <label>
+                        Template title
                         <input
-                          type={key === "accent" ? "color" : "text"}
-                          value={draft[key]}
+                          value={draft.title}
                           onChange={(e) =>
-                            setDraft({ ...draft, [key]: e.target.value })
+                            setDraft({ ...draft, title: e.target.value })
                           }
                         />
                       </label>
-                    ))}
-                  </div>
-                  <label>
-                    Column names (comma separated)
-                    <input
-                      value={draft.columns.join(",")}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          columns: e.target.value.split(","),
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Row field paths (comma separated)
-                    <input
-                      value={draft.fields.join(",")}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          fields: e.target.value.split(","),
-                        })
-                      }
-                    />
-                  </label>
+                      <label>
+                        HTML source
+                        <textarea
+                          className="code"
+                          rows={12}
+                          value={draft.html}
+                          onChange={(e) =>
+                            setDraft({ ...draft, html: e.target.value })
+                          }
+                        />
+                      </label>
+                      <small>
+                        Insert a JSON field with double braces. Use a template
+                        element with data-each to repeat rows.
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <div className="fields">
+                        {(
+                          [
+                            "title",
+                            "subtitle",
+                            "person",
+                            "footer",
+                            "accent",
+                            "rows",
+                          ] as const
+                        ).map((key, i) => (
+                          <label key={key}>
+                            {
+                              [
+                                "Title",
+                                "Recipient heading",
+                                "Recipient mapping",
+                                "Closing text",
+                                "Accent color",
+                                "Repeating array path",
+                              ][i]
+                            }
+                            <input
+                              type={key === "accent" ? "color" : "text"}
+                              value={draft[key]}
+                              onChange={(e) =>
+                                setDraft({ ...draft, [key]: e.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <label>
+                        Column names (comma separated)
+                        <input
+                          value={draft.columns.join(",")}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              columns: e.target.value.split(","),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Row field paths (comma separated)
+                        <input
+                          value={draft.fields.join(",")}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              fields: e.target.value.split(","),
+                            })
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
                   <label>
                     Sample JSON
                     <textarea
@@ -792,6 +962,29 @@ function Workspace({
                       Publish version
                     </button>
                   </div>
+                  <details>
+                    <summary>Remove template</summary>
+                    <p>
+                      Deleting this template removes its published versions.
+                      Existing generated documents stay in history.
+                    </p>
+                    <button
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Delete this template and all its versions?",
+                          )
+                        )
+                          void run(async () => {
+                            await api("/templates/" + editing.id, "DELETE");
+                            edit(undefined);
+                            await refresh();
+                          });
+                      }}
+                    >
+                      Delete template
+                    </button>
+                  </details>
                   {versions.length > 0 && (
                     <details>
                       <summary>Version history</summary>
@@ -817,7 +1010,11 @@ function Workspace({
                   )}
                 </section>
                 <div>
-                  <Preview draft={draft} sample={sample} />
+                  {draft.kind === "html" ? (
+                    <HtmlPreview draft={draft} sample={sample} />
+                  ) : (
+                    <Preview draft={draft} sample={sample} />
+                  )}
                   <section className="card">
                     <button
                       onClick={() =>
@@ -866,6 +1063,18 @@ function Workspace({
                   const preset = data.get("preset");
                   const controls = {
                     media: data.get("media"),
+                    ...(data.has("javascript")
+                      ? {
+                          javascript: true,
+                          predicate: String(data.get("predicate") || ""),
+                        }
+                      : {}),
+                    ...(output === "png" || output === "webp"
+                      ? { transparent: data.has("transparent") }
+                      : {}),
+                    ...(output === "jpeg" || output === "webp"
+                      ? { quality: Number(data.get("quality") || 88) }
+                      : {}),
                     fullPage: data.has("fullPage"),
                     selector: data.get("selector"),
                     timeoutMs: Number(data.get("timeoutMs")),
@@ -886,6 +1095,27 @@ function Workspace({
                       page,
                       format: output,
                       controls,
+                      externalAssets: data.has("externalAssets"),
+                      sensitive: data.has("sensitive"),
+                      sandbox: data.has("sandbox"),
+                      ...(data.get("filename")
+                        ? { filename: data.get("filename") }
+                        : {}),
+                      ...(data.get("ttl")
+                        ? { ttlSeconds: Number(data.get("ttl")) }
+                        : {}),
+                      ...(output === "pdf" && data.get("watermark")
+                        ? {
+                            processing: {
+                              watermark: { text: data.get("watermark") },
+                            },
+                          }
+                        : {}),
+                      ...(output === "pdf" &&
+                      source !== "Template" &&
+                      data.get("ranges")
+                        ? { print: { ranges: data.get("ranges") } }
+                        : {}),
                       compress: output === "pdf" && data.has("compress"),
                       delivery: data.get("delivery"),
                     },
@@ -1090,6 +1320,18 @@ function Workspace({
                     <button
                       onClick={() =>
                         run(async () => {
+                          await api("/keys/" + k.id, "PATCH", {
+                            enabled: !k.enabled,
+                          });
+                          await settings();
+                        })
+                      }
+                    >
+                      {k.enabled ? "Disable" : "Enable"}
+                    </button>
+                    <button
+                      onClick={() =>
+                        run(async () => {
                           await api("/keys/" + k.id, "DELETE");
                           setSecret("");
                           await settings();
@@ -1102,6 +1344,44 @@ function Workspace({
                 ))}
               </section>
               <section className="card">
+                <h2>Test invoices</h2>
+                <button
+                  disabled={!config?.billing}
+                  onClick={() =>
+                    run(async () => {
+                      const data = await api<{
+                        invoices: {
+                          id: string;
+                          status: string;
+                          currency: string;
+                          amount_due: number;
+                        }[];
+                      }>("/billing/invoices");
+                      setInvoiceInfo(
+                        data.invoices
+                          .map(
+                            (i) =>
+                              i.id +
+                              " · " +
+                              i.status +
+                              " · " +
+                              i.amount_due +
+                              " " +
+                              i.currency.toUpperCase() +
+                              " minor units",
+                          )
+                          .join("\n") || "No linked test invoices.",
+                      );
+                    })
+                  }
+                >
+                  View test invoices
+                </button>
+                {invoiceInfo && (
+                  <p role="status" style={{ whiteSpace: "pre-line" }}>
+                    {invoiceInfo}
+                  </p>
+                )}
                 <h2>Signed webhooks</h2>
                 <form
                   onSubmit={(e) =>
@@ -1155,7 +1435,7 @@ function Workspace({
                 ))}
               </section>
               <section className="card">
-                <h2>Amazon S3 delivery</h2>
+                <h2>Object storage delivery</h2>
                 <p>
                   {storage.bucket
                     ? "Current bucket: " + storage.bucket
@@ -1166,35 +1446,81 @@ function Workspace({
                     form(e, async (data) => {
                       await api("/storage", "PUT", Object.fromEntries(data));
                       await settings();
-                      setNotice("S3 configuration saved.");
+                      setNotice("Storage configuration saved.");
                     })
                   }
                 >
-                  {[
-                    "bucket",
-                    "region",
-                    "prefix",
-                    "accessKeyId",
-                    "secretAccessKey",
-                  ].map((k, i) => (
-                    <label key={k}>
-                      {
-                        [
-                          "Bucket",
-                          "Region",
-                          "Key prefix (optional, end with /)",
-                          "Access key ID",
-                          "Secret access key",
-                        ][i]
-                      }
-                      <input
-                        name={k}
-                        type={i > 2 ? "password" : "text"}
-                        required={i !== 2}
-                        autoComplete="off"
-                      />
-                    </label>
-                  ))}
+                  <label>
+                    Provider
+                    <select
+                      name="provider"
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                    >
+                      <option value="s3">Amazon S3</option>
+                      <option value="gcs">Google Cloud Storage</option>
+                      <option value="r2">Cloudflare R2</option>
+                    </select>
+                  </label>
+                  <label>
+                    Bucket
+                    <input name="bucket" required />
+                  </label>
+                  <label>
+                    Key prefix (optional, end with /)
+                    <input name="prefix" />
+                  </label>
+                  {provider === "gcs" ? (
+                    <>
+                      <label>
+                        Google project ID
+                        <input name="projectId" required />
+                      </label>
+                      <label>
+                        Service account email
+                        <input name="clientEmail" type="email" required />
+                      </label>
+                      <label>
+                        Private key (PEM)
+                        <textarea
+                          name="privateKey"
+                          required
+                          autoComplete="off"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      {provider === "r2" ? (
+                        <label>
+                          Cloudflare account ID
+                          <input
+                            name="accountId"
+                            required
+                            pattern="[a-f0-9]{32}"
+                          />
+                        </label>
+                      ) : (
+                        <label>
+                          Region
+                          <input name="region" required />
+                        </label>
+                      )}
+                      <label>
+                        Access key ID
+                        <input name="accessKeyId" required autoComplete="off" />
+                      </label>
+                      <label>
+                        Secret access key
+                        <input
+                          name="secretAccessKey"
+                          type="password"
+                          required
+                          autoComplete="off"
+                        />
+                      </label>
+                    </>
+                  )}
                   <button>Save destination</button>
                 </form>
                 {storage.bucket && (
