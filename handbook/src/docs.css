@@ -13,9 +13,9 @@
 :root {
   --sl-font: Inter, system-ui, sans-serif;
   --sl-font-mono: JetBrains, monospace;
-  --sl-color-accent-low: #18392b;
-  --sl-color-accent: #3ecf8e;
-  --sl-color-accent-high: #82e1af;
+  --sl-color-accent-low: #4a291a;
+  --sl-color-accent: #ff651a;
+  --sl-color-accent-high: #ffb58c;
   --sl-color-bg: #141615;
   --sl-color-bg-nav: #171918;
   --sl-color-bg-sidebar: #171918;
@@ -34,9 +34,9 @@
   --sl-nav-pad-x: 1.4rem;
 }
 :root[data-theme="light"] {
-  --sl-color-accent-low: #e1f3e9;
-  --sl-color-accent: #117746;
-  --sl-color-accent-high: #105b37;
+  --sl-color-accent-low: #fff0e4;
+  --sl-color-accent: #ab3b05;
+  --sl-color-accent-high: #893002;
   --sl-color-white: #171c19;
   --sl-color-text: #424b46;
   --sl-color-bg: #fff;
