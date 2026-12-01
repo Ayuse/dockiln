@@ -383,5 +383,5 @@ body .settings .card > h2 {
   margin-top: 0;
 }
 
-body .badge.completed, body .badge.delivered {color:var(--success, #72d69e);}
+body .badge.completed, body .badge.delivered {color:#72d69e;}
 [data-theme="light"] body .badge.completed, [data-theme="light"] body .badge.delivered {color:#17653d;}

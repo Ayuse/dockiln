@@ -1,6 +1,8 @@
 // The API, Vite shell and bundled handbook use the same public asset paths.
 export function brandHead(appOrigin) {
-  const image = appOrigin ? new URL("/brand/social-card.png", appOrigin).href : "/brand/social-card.png";
+  const image = appOrigin
+    ? new URL("/brand/social-card.png", appOrigin).href
+    : "/brand/social-card.png";
   return [
     '<link rel="stylesheet" href="/brand.css">',
     '<link rel="icon" href="/brand/favicon.ico" sizes="16x16 32x32 48x48">',
