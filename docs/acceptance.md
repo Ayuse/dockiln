@@ -1,6 +1,6 @@
 # DocKiln acceptance matrix
 
-The [December 1 parity matrix](pdfshift-parity.md) supersedes the original baseline rows below for rendering, templates, jobs, account, retention and customer delivery. The [review deployment notes](parity-operations.md) cover migration 005.
+The [December 1 parity matrix](pdfshift-parity.md) supersedes the original baseline rows below for rendering, templates, jobs, account, retention and customer delivery. The [review deployment notes](parity-operations.md) cover migrations 005 and 006.
 
 Status describes this repository. **Verified** means the cited check ran against actual DocKiln code. **Fixture** identifies an emulated external dependency. **Setup** identifies customer configuration needed outside this repository. **Evaluated** covers optional scope. No competitor-wide parity claim is made.
 

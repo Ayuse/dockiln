@@ -154,7 +154,7 @@ after(async () => {
 test("migration, login, logout, scoped and revocable API keys", async () => {
   assert.equal(
     database.prepare("SELECT COUNT(*) AS n FROM migrations").get().n,
-    5,
+    6,
   );
   assert.equal((await req("/account", "GET", undefined, "")).status, 401);
   assert.equal(

@@ -31,6 +31,7 @@ const tables = [
   "auth_budget",
   "request_logs",
   "billing_customers",
+  "staged_outputs",
 ];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 async function copyOutput(row) {
@@ -79,12 +80,32 @@ try {
           .get(table)
       ) {
         if (
-          ["auth_budget", "request_logs", "billing_customers"].includes(table)
+          [
+            "auth_budget",
+            "request_logs",
+            "billing_customers",
+            "staged_outputs",
+          ].includes(table)
         )
           continue; // Added with the Postgres adapter
         throw Error("Migrate the source database before import.");
       }
       for (const row of source.prepare("SELECT * FROM " + table).iterate()) {
+        if (table === "staged_outputs") {
+          const job = source
+            .prepare("SELECT tenant,status,format FROM jobs WHERE id=?")
+            .get(row.job);
+          if (!job || !["queued", "running"].includes(job.status) || !row.ready)
+            continue;
+          if (row.storage === "local") {
+            await copyOutput({
+              id: row.id,
+              tenant: job.tenant,
+              format: job.format,
+            });
+            row.storage = "gcs";
+          }
+        }
         if (table === "hooks" || table === "deliveries") unseal(row.secret);
         if (table === "destinations") unseal(row.config);
         if (table === "jobs") {

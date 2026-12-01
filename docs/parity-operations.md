@@ -17,7 +17,7 @@ npm run test:cloud
 docker compose config --quiet
 ```
 
-Set `DATABASE_URL` to the isolated Postgres database for the migration job. Omit it to use SQLite with `DATA_DIR`. Migration 005 adds default-enabled keys, optional slugs/expiry, a sandbox discriminator, request logs and linked test customers. Existing jobs and templates remain readable. Run migrations once before starting services with `DB_AUTO_MIGRATE=false`. The previously shipped binary uses positional inserts into the old schema. For rollback, stop admissions and workers and restore the pre-migration backup together with matching object state. Do not roll the old API forward against the upgraded database.
+Set `DATABASE_URL` to the isolated Postgres database for the migration job. Omit it to use SQLite with `DATA_DIR`. Migration 006 records private staging objects for customer delivery. A lost upload or transient provider error can resume with identical bytes and a stable customer key. Reconciliation removes the staging object after completion or failure. Migration 005 adds default-enabled keys, optional slugs/expiry, a sandbox discriminator, request logs and linked test customers. Existing jobs and templates remain readable. Run migrations once before starting services with `DB_AUTO_MIGRATE=false`. The previously shipped binary uses positional inserts into the old schema. For rollback, stop admissions and workers and restore the pre-migration backup together with matching object state. Do not roll the old API forward against the upgraded database.
 
 ## Renderer configuration
 
@@ -36,3 +36,5 @@ Configure `WEBHOOK_ENCRYPTION_KEY` as a 64-hex-character secret shared by API/wo
 A saved destination change affects future jobs. A terminal job keeps the encrypted destination needed for reading or deleting its output. Provider links last 300 seconds and cannot be issued with less than 300 seconds of remaining retention. On expired-object deletion failure the worker retries during reconciliation. Revoke the customer credential only after outstanding retained files have been handled. Keep scheduler reconciliation enabled for expiry and recovery in scale-to-zero deployments.
 
 Stripe checks require a test key, active test price and `APP_ORIGIN`; checkout links the provider customer to the signed-in workspace and enables invoicing for one-time test payments. Tests use provider fixtures. Validate customer IAM, billing and real-host resource catalogs separately with authorized test accounts before rollout.
+
+Cloud deployment remains a separate operator action. The application branch carries the approved shared orange SVG assets and a Vercel-compatible static build. The public documentation branch can publish its migration guide independently of the application. Enabling scripts and remote assets in any hosted environment requires the explicit renderer opt-in described above.

@@ -2,7 +2,7 @@ import { notify } from "./cloud/tasks.mjs";
 import { db, transaction, now, id } from "./db.mjs";
 import { render } from "./render-client.mjs";
 import { publicRequest } from "./outbound.mjs";
-import { store, removeOutput } from "./storage.mjs";
+import { store, removeOutput, load } from "./storage.mjs";
 import { unseal, sign } from "./webhooks.mjs";
 import { decodeSource } from "./job-source.mjs";
 import { materialize } from "./source-assets.mjs";
@@ -39,7 +39,11 @@ async function finish(job, status, error, storage) {
         status,
         error,
         storage,
-        JSON.stringify({ filename, destination, fenced }),
+        JSON.stringify({
+          filename,
+          destination,
+          fenced: storage === "object" ? false : fenced,
+        }),
         now(),
         job.id,
         job.attempts + 1,
@@ -78,39 +82,76 @@ async function finish(job, status, error, storage) {
   });
   for (const event of eventIds || []) await notify("delivery", event);
 }
+async function renderOutput(job, input) {
+  const pageSource =
+    input.url || input.html
+      ? await materialize(
+          input,
+          input.auth ? JSON.parse(unseal(input.auth)) : undefined,
+        )
+      : {};
+  let pdf = await render({
+    definition: input.definition,
+    data: input.data,
+    page: input.page,
+    ...pageSource,
+    format: job.format,
+    controls: input.controls,
+    print: input.print,
+    processing: input.processing,
+    sandbox: Boolean(job.sandbox),
+  });
+  if (input.compress || input.protection)
+    pdf = await processPdf(
+      pdf,
+      input.protection
+        ? { protection: JSON.parse(unseal(input.protection)) }
+        : {},
+      input.compress,
+    );
+  return pdf;
+}
+async function outputForDelivery(job, input) {
+  if (input.delivery !== "object") return renderOutput(job, input);
+  const staged = await db
+    .prepare("SELECT id,storage FROM staged_outputs WHERE job=? AND ready=1")
+    .get(job.id);
+  if (staged)
+    return load({
+      ...staged,
+      tenant: job.tenant,
+      format: job.format,
+      source: "{}",
+    });
+  const bytes = await renderOutput(job, input);
+  const stagingId = id(),
+    backend = process.env.GCS_BUCKET ? "gcs" : "local";
+  // Reserve a cleanup record before writing bytes. Only the current lease may
+  // promote this object for reuse by another dispatch.
+  await db
+    .prepare(
+      "INSERT INTO staged_outputs(id,job,storage,created) VALUES(?,?,?,?)",
+    )
+    .run(stagingId, job.id, backend, now());
+  await store(job.tenant, stagingId, bytes, "local", job.format);
+  const promoted = await db
+    .prepare(
+      "UPDATE staged_outputs SET ready=1 WHERE id=? AND EXISTS (SELECT 1 FROM jobs WHERE id=? AND status='running' AND attempts=?)",
+    )
+    .run(stagingId, job.id, job.attempts + 1);
+  if (!promoted.changes) throw Error("Job lease was superseded.");
+  return bytes;
+}
 async function processJob(job) {
   try {
     if (job.attempts >= 3) throw Error("Job recovery limit reached.");
     const input = decodeSource(job.source);
-    const pageSource =
-      input.url || input.html
-        ? await materialize(
-            input,
-            input.auth ? JSON.parse(unseal(input.auth)) : undefined,
-          )
-        : {};
-    let pdf = await render({
-      definition: input.definition,
-      data: input.data,
-      page: input.page,
-      ...pageSource,
-      format: job.format,
-      controls: input.controls,
-      print: input.print,
-      processing: input.processing,
-      sandbox: Boolean(job.sandbox),
-    });
-    if (input.compress || input.protection)
-      pdf = await processPdf(
-        pdf,
-        input.protection
-          ? { protection: JSON.parse(unseal(input.protection)) }
-          : {},
-        input.compress,
-      );
+    const pdf = await outputForDelivery(job, input);
     const storage = await store(
       job.tenant,
-      input.fenced ? job.id + "-a" + (job.attempts + 1) : job.id,
+      input.delivery !== "object" && input.fenced
+        ? job.id + "-a" + (job.attempts + 1)
+        : job.id,
       pdf,
       input.delivery,
       job.format,
@@ -186,7 +227,23 @@ export async function handleJob(key) {
   const row = await db.prepare("SELECT status FROM jobs WHERE id=?").get(key);
   return !row || ["failed", "completed"].includes(row.status);
 }
+async function discardStaging() {
+  const stale = await db
+    .prepare(
+      "SELECT s.id,s.storage,j.tenant,j.format FROM staged_outputs s JOIN jobs j ON j.id=s.job WHERE j.status IN ('failed','completed') OR (s.ready=0 AND s.created<?) ORDER BY s.created LIMIT 25",
+    )
+    .all(now() - 180000);
+  for (const item of stale) {
+    try {
+      await removeOutput({ ...item, source: "{}" });
+      await db.prepare("DELETE FROM staged_outputs WHERE id=?").run(item.id);
+    } catch {
+      console.error("Staged document deletion will retry.");
+    }
+  }
+}
 export async function expireOutputs() {
+  await discardStaging();
   await db
     .prepare("DELETE FROM request_logs WHERE created<?")
     .run(now() - 7 * 86400000);
