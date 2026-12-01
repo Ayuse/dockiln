@@ -17,6 +17,7 @@ const source = new DatabaseSync(join(directory, "dockiln.sqlite"), {
 });
 const tables = [
   "tenants",
+  "managed_identities",
   "sessions",
   "keys",
   "templates",
@@ -81,6 +82,7 @@ try {
       ) {
         if (
           [
+            "managed_identities",
             "auth_budget",
             "request_logs",
             "billing_customers",

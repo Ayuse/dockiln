@@ -23,3 +23,6 @@ curl -fsS -X POST -H 'Content-Type: application/json' -d '{"name":"dockiln-fixtu
 cc -Wall -Werror -O2 -static cloud/no-network.c -o "$RENDER_GUARD"
 "$RENDER_GUARD" --check
 node --test scripts/cloud-acceptance.mjs
+# Run the identity migration and browser callback suite on a separate empty database.
+docker exec "$prefix-pg" createdb -U postgres dockiln_auth_fixture
+DOCKILN_AUTH_TEST_DATABASE_URL="postgresql://postgres:fixture@$pg_port/dockiln_auth_fixture" node --test test/managed-auth.test.mjs

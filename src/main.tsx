@@ -5,13 +5,13 @@ import {
   FileText,
   Settings,
   Layers,
-  Check,
   Eye,
   EyeOff,
   ArrowRight,
-  SunMoon,
 } from "lucide-react";
 import Brand from "./Brand";
+import AuthShell from "./AuthShell";
+const ManagedAccess = React.lazy(() => import("./ManagedAccess"));
 import Marketing from "./Marketing";
 import Showcase from "./Showcase";
 import React, { useEffect, useRef, useState } from "react";
@@ -100,6 +100,8 @@ async function api<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
+    if (response.status === 401 && document.querySelector(".desk"))
+      location.assign("/login");
     const problem = await response.json().catch(() => ({}));
     throw new Error(
       problem.error || "Request failed (" + response.status + ").",
@@ -125,7 +127,7 @@ function Badge({ children }: { children: ReactNode }) {
   );
 }
 function Access({ onAccount }: { onAccount: (account: Account) => void }) {
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(location.pathname === "/register");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
@@ -150,110 +152,76 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
     }
   }
   return (
-    <main className="auth-shell">
-      <aside className="auth-story" aria-label="About DocKiln">
-        <Brand />
-        <div className="auth-pitch">
-          <h2>
-            Your documents.
-            <br />
-            <span>Ready to deliver.</span>
-          </h2>
-          <p>
-            Take a document from its first template to the PDF your customer
-            receives.
-          </p>
-          <ul>
-            {[
-              "Design and version reusable templates",
-              "Generate PDFs from your own data",
-              "Connect your workflow with the REST API",
-            ].map((item) => (
-              <li key={item}>
-                <Check aria-hidden="true" />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <small>© {new Date().getFullYear()} DocKiln</small>
-      </aside>
-      <section className="auth-side" aria-labelledby="auth-title">
-        <header className="auth-utility">
-          <div className="auth-mobile-brand">
-            <Brand />
-          </div>
+    <AuthShell>
+      <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+        <h1 id="auth-title">
+          {register ? "Create your workspace" : "Welcome back"}
+        </h1>
+        <p>
+          {register
+            ? "Start with a template and generate your first document."
+            : "Sign in to your DocKiln workspace."}
+        </p>
+        <label htmlFor="workspace-email">Email</label>
+        <input
+          id="workspace-email"
+          ref={emailInput}
+          type="email"
+          name="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="you@company.com"
+          required
+        />
+        <label htmlFor="workspace-password">Password</label>
+        <div className="auth-password">
+          <input
+            key={register ? "new" : "current"}
+            id="workspace-password"
+            type={visible ? "text" : "password"}
+            name="password"
+            minLength={12}
+            required
+            autoComplete={register ? "new-password" : "current-password"}
+            aria-describedby={register ? "password-hint" : undefined}
+          />
           <button
             type="button"
-            data-theme-toggle
-            aria-label="Switch color theme"
+            aria-label={visible ? "Hide password" : "Show password"}
+            aria-pressed={visible}
+            onClick={() => setVisible(!visible)}
           >
-            <SunMoon aria-hidden="true" />
+            {visible ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
           </button>
-        </header>
-        <form className="auth-form" onSubmit={submit} aria-busy={busy}>
-          <h1 id="auth-title">
-            {register ? "Create your workspace" : "Welcome back"}
-          </h1>
-          <p>
-            {register
-              ? "Start with a template and generate your first document."
-              : "Sign in to your DocKiln workspace."}
+        </div>
+        {register && (
+          <small id="password-hint">Use at least 12 characters.</small>
+        )}
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
           </p>
-          <label htmlFor="workspace-email">Email</label>
-          <input
-            id="workspace-email"
-            ref={emailInput}
-            type="email"
-            name="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="you@company.com"
-            required
-          />
-          <label htmlFor="workspace-password">Password</label>
-          <div className="auth-password">
-            <input
-              key={register ? "new" : "current"}
-              id="workspace-password"
-              type={visible ? "text" : "password"}
-              name="password"
-              minLength={12}
-              required
-              autoComplete={register ? "new-password" : "current-password"}
-              aria-describedby={register ? "password-hint" : undefined}
-            />
-            <button
-              type="button"
-              aria-label={visible ? "Hide password" : "Show password"}
-              aria-pressed={visible}
-              onClick={() => setVisible(!visible)}
-            >
-              {visible ? (
-                <EyeOff aria-hidden="true" />
-              ) : (
-                <Eye aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          {register && (
-            <small id="password-hint">Use at least 12 characters.</small>
-          )}
-          {error && (
-            <p className="auth-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="button auth-submit" type="submit" disabled={busy}>
-            {busy ? "Please wait…" : register ? "Create workspace" : "Sign in"}
-            <ArrowRight aria-hidden="true" />
-          </button>
+        )}
+        <button className="button auth-submit" type="submit" disabled={busy}>
+          {busy ? "Please wait…" : register ? "Create workspace" : "Sign in"}
+          <ArrowRight aria-hidden="true" />
+        </button>
+        {location.pathname !== "/legacy-login" && (
           <div className="auth-switch">
             <button
               type="button"
               disabled={busy}
               onClick={() => {
+                history.replaceState(
+                  null,
+                  "",
+                  register ? "/login" : "/register",
+                );
                 setRegister(!register);
                 setVisible(false);
                 setError("");
@@ -264,9 +232,9 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
               <span>{register ? "Sign in" : "Create a workspace"}</span>
             </button>
           </div>
-        </form>
-      </section>
-    </main>
+        )}
+      </form>
+    </AuthShell>
   );
 }
 function PageFields({
@@ -669,7 +637,7 @@ function Workspace({
           <button
             onClick={() =>
               run(async () => {
-                await api("/auth/logout", "POST");
+                await api("/auth/logout", "POST", {});
                 logout();
               })
             }
@@ -1571,24 +1539,82 @@ function Workspace({
 }
 function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [config, setConfig] = useState<{
+    managed: boolean;
+    providers: ("google" | "github")[];
+  }>();
+  const [problem, setProblem] = useState("");
   useEffect(() => {
-    if (location.pathname === "/app")
-      api<Account>("/account")
-        .then(setAccount)
-        .catch(() => setAccount(null));
+    if (["/", "/index.html", "/design-system"].includes(location.pathname))
+      return;
+    const workspace = location.pathname === "/app";
+    api<{
+      managed: boolean;
+      providers: ("google" | "github")[];
+      account?: Account | null;
+      connect?: boolean;
+    }>(workspace ? "/auth/config?session=1" : "/auth/config")
+      .then((result) => {
+        if (workspace && result.connect) {
+          location.replace("/auth/callback");
+          return;
+        }
+        setConfig(result);
+        if (workspace) setAccount(result.account || null);
+      })
+      .catch((e) =>
+        setProblem(
+          e.message || "Cannot reach the sign-in service. Reload to try again.",
+        ),
+      );
   }, []);
   if (location.pathname === "/design-system") return <Showcase />;
-  if (location.pathname !== "/app") return <Marketing />;
-  if (account === undefined)
+  if (["/", "/index.html"].includes(location.pathname)) return <Marketing />;
+  if (problem)
+    return (
+      <AuthShell>
+        <p className="auth-form" role="alert">
+          {problem}
+        </p>
+      </AuthShell>
+    );
+  if (!config || (location.pathname === "/app" && account === undefined))
     return (
       <main className="shell">
-        <p>Loading workspace…</p>
+        <p role="status">Opening DocKiln…</p>
       </main>
     );
-  return account ? (
-    <Workspace account={account} logout={() => setAccount(null)} />
-  ) : (
-    <Access onAccount={setAccount} />
+  if (location.pathname === "/app" && account)
+    return (
+      <Workspace account={account} logout={() => location.assign("/login")} />
+    );
+  if (config.managed && location.pathname !== "/legacy-login")
+    return (
+      <React.Suspense fallback={<p role="status">Opening sign-in…</p>}>
+        <ManagedAccess providers={config.providers} />
+      </React.Suspense>
+    );
+  if (
+    !["/login", "/app", "/register", "/legacy-login"].includes(
+      location.pathname,
+    )
+  )
+    return (
+      <AuthShell>
+        <div className="auth-form">
+          <h1 id="auth-title">Managed sign-in is unavailable</h1>
+          <p>Your existing workspace sign-in is available.</p>
+          <a href="/login">Go to login</a>
+        </div>
+      </AuthShell>
+    );
+  return (
+    <Access
+      onAccount={(user) => {
+        history.replaceState(null, "", "/app");
+        setAccount(user);
+      }}
+    />
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -16,6 +16,14 @@ curl -fsS "$DOCKILN_URL/v1/usage" \
 
 The response contains `used`, `quota` and `resetsAt` in Unix milliseconds. The request reads usage without creating a document.
 
+## Browser sign-in during migration
+
+On a deployment with Neon Managed Better Auth enabled, open the workspace and choose email and password or one of the displayed social providers. Email registrations require verification. The login screen can resend the verification message or request a password reset. After resetting, sign in with the new password.
+
+For an existing workspace, sign in with a verified identity using the same email, then enter the **original DocKiln workspace password** when prompted. This connects the existing tenant and keeps its templates, history, usage and API keys. A matching email alone cannot claim a workspace. Until it is connected, the **Use original workspace login** option accepts the original credentials. If you cannot prove ownership, contact the operator before creating a second workspace.
+
+Automations should continue using their existing workspace API keys. The legacy registration endpoint is disabled when managed sign-up is active, and legacy password login is limited to unlinked workspaces.
+
 ## Session and key permissions
 
 A key can work with templates, submit jobs, read history and download files from the workspace that issued it. Signing in creates an expiring HttpOnly cookie. Key management, webhook and storage configuration, AI template assistance and test checkout use the signed-in account session. A bearer key on an account-only route returns **403**.

@@ -29,6 +29,14 @@ import { printOptions } from "./print-options.mjs";
 import { validateProcessing } from "./pdf-processing.mjs";
 import { seal } from "./webhooks.mjs";
 
+import {
+  issuer,
+  managedRoutes,
+  browserIdentity,
+  legacySessionToken,
+  managedCookie,
+} from "./managed-auth.mjs";
+
 const app = express();
 if (
   process.env.K_SERVICE &&
@@ -111,7 +119,12 @@ app.get("/v1/library", (_, res) => res.json(presets));
 
 async function throttledAuth(req, res, next) {
   const minute = Math.floor(now() / 60000);
-  const key = hash(authSalt + "|" + (req.clientAddress || req.ip));
+  const group = req.path.startsWith("/v1/managed/")
+    ? "managed-mail"
+    : "account";
+  const key = hash(
+    authSalt + "|" + group + "|" + (req.clientAddress || req.ip),
+  );
   const allowed = await transaction(async () => {
     await db.prepare("DELETE FROM auth_budget WHERE minute<?").run(minute - 1);
     const increment = db.prepare(
@@ -152,7 +165,12 @@ async function session(res, tenant) {
   });
   res.cookie("dockiln", value, { ...cookieOptions, maxAge: days * 1000 });
 }
+managedRoutes(app, throttledAuth);
+app.get("/public/limits", (_, res) =>
+  res.json({ monthly: quota, perMinute: rate, sandbox: 20 }),
+);
 app.post("/v1/auth/register", throttledAuth, async (req, res) => {
+  if (issuer) fail(409, "Create your account using managed sign-up.");
   const { email, password } = credentials(req);
   const p = await passwordHash(password);
   const tenant = id();
@@ -174,10 +192,26 @@ app.post("/v1/auth/login", throttledAuth, async (req, res) => {
     .prepare("SELECT * FROM tenants WHERE email=?")
     .get(email);
   if (
-    !(await passwordMatches(password, account?.password || dummy)) ||
-    !account
+    !(await passwordMatches(
+      password,
+      account?.password && account.password !== "!managed"
+        ? account.password
+        : dummy,
+    )) ||
+    !account ||
+    account.password === "!managed" ||
+    (await db
+      .prepare("SELECT 1 FROM managed_identities WHERE tenant=?")
+      .get(account.id))
   )
     fail(401, "Email or password is incorrect.");
+  if (issuer) {
+    for (const c of (req.get("cookie") || "").split(/;\s*/)) {
+      const name = c.split("=")[0];
+      if (/^__Secure-neon-auth[.][a-z_.-]+$/.test(name))
+        res.clearCookie(name, { ...cookieOptions, secure: true });
+    }
+  }
   await session(res, account.id);
   res.json({ id: account.id, email });
 });
@@ -185,18 +219,14 @@ app.use("/v1", async (req, res, next) => {
   const auth = req.get("authorization");
   res.set("Cache-Control", "private, no-store");
   const bearer = /^Bearer (dk_[\w-]{43})$/.exec(auth || "")?.[1];
-  const cookie = /(?:^|;\s*)dockiln=([\w-]{43})(?:;|$)/.exec(
-    req.get("cookie") || "",
-  )?.[1];
+  const cookie = legacySessionToken(req);
+  const managed = !auth && issuer && managedCookie(req);
   const identity = auth
     ? bearer &&
       (await db
         .prepare("SELECT tenant FROM keys WHERE hash=? AND enabled=1")
         .get(hash(bearer)))
-    : cookie &&
-      (await db
-        .prepare("SELECT tenant FROM sessions WHERE hash=? AND expires>?")
-        .get(hash(cookie), now()));
+    : await browserIdentity(req);
   if (!identity) fail(401, "Sign in or provide a valid DocKiln API key.");
   req.tenant = identity.tenant;
   const started = now();
@@ -221,7 +251,8 @@ app.use("/v1", async (req, res, next) => {
     return res;
   };
   req.credential = auth ? "key" : "session";
-  req.sessionHash = !auth ? hash(cookie) : null;
+  req.sessionHash = !auth && !managed && cookie ? hash(cookie) : null;
+  req.managed = Boolean(managed);
   if (
     !auth &&
     !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
@@ -250,6 +281,7 @@ function accountOnly(req, _, next) {
   next();
 }
 app.post("/v1/auth/logout", accountOnly, async (req, res) => {
+  if (req.managed) fail(409, "Sign out through managed authentication.");
   await db.prepare("DELETE FROM sessions WHERE hash=?").run(req.sessionHash);
   res.clearCookie("dockiln", cookieOptions).sendStatus(204);
 });
@@ -1037,8 +1069,8 @@ app.get("/v1/integrations", accountOnly, async (req, res) =>
     ai: Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL),
     billing: Boolean(
       process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") &&
-        process.env.STRIPE_PRICE_ID &&
-        process.env.APP_ORIGIN,
+      process.env.STRIPE_PRICE_ID &&
+      process.env.APP_ORIGIN,
     ),
     object: Boolean((await destination(req.tenant)) || process.env.S3_BUCKET),
     webhooks: /^[0-9a-f]{64}$/i.test(process.env.WEBHOOK_ENCRYPTION_KEY || ""),
@@ -1233,18 +1265,31 @@ if (existsSync("dist/index.html")) {
       },
     }),
   );
-  app.get(["/", "/app", "/design-system"], (_, res) =>
-    res
-      .type("html")
-      .send(
-        readFileSync("dist/index.html", "utf8").replace(
-          "</head>",
-          '<link rel="canonical" href="' +
-            new URL(_.path, process.env.APP_ORIGIN || "http://localhost:3000")
-              .href +
-            '"></head>',
+  app.get(
+    [
+      "/",
+      "/app",
+      "/design-system",
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/reset-password",
+      "/verify-email",
+      "/auth/callback",
+      "/legacy-login",
+    ],
+    (_, res) =>
+      res
+        .type("html")
+        .send(
+          readFileSync("dist/index.html", "utf8").replace(
+            "</head>",
+            '<link rel="canonical" href="' +
+              new URL(_.path, process.env.APP_ORIGIN || "http://localhost:3000")
+                .href +
+              '"></head>',
+          ),
         ),
-      ),
   );
 }
 app.use((error, _, res, next) => {

@@ -1,0 +1,207 @@
+.mk-api-section {
+  padding-block: clamp(3rem, 6vw, 6rem);
+  background: var(--paper);
+  color: var(--heading);
+  border-block: 1px solid var(--card-rule);
+}
+.mk-api-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+  align-items: stretch;
+  gap: clamp(1rem, 2.4vw, 2rem);
+}
+.mk-api-intro {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+}
+.mk-api-intro h2 {
+  max-width: 13ch;
+  margin: 0 0 1.2rem;
+  color: var(--heading);
+  font: 750 clamp(2.2rem, 4vw, 3.75rem)/1.02 var(--sans);
+  letter-spacing: -0.055em;
+}
+.mk-api-intro p {
+  max-width: 64ch;
+  margin: 0 0 1rem;
+  color: var(--body-copy);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.mk-api-intro code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.mk-api-intro a {
+  color: var(--subheading);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.mk-api-guide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+}
+.mk-api-console {
+  position: relative;
+  background: #23232b;
+  border: 1px solid #554d60;
+  color: #f3edf6;
+  border-radius: 14px;
+  min-width: 0;
+  overflow: hidden;
+  box-shadow: 0 12px 28px #19101c12;
+}
+.mk-api-toolbar {
+  padding: 0.5rem clamp(0.6rem, 1.6vw, 1.2rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  background: #2d2a34;
+  border-bottom: 1px solid #534c59;
+}
+.mk-api-toolbar [role="tablist"] {
+  display: flex;
+  gap: 0.2rem;
+}
+.mk-api-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.45em 0.7em;
+  min-height: 38px;
+  font: 600 0.875rem/1.3 var(--sans);
+  background: transparent;
+  color: #e0d8e6;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.mk-api-toolbar button:hover {
+  background: #403946;
+  color: white;
+}
+.mk-api-toolbar button[aria-selected="true"] {
+  background: #d7bdf5;
+  color: #251c32;
+}
+.mk-api-toolbar .mk-api-copy {
+  border-color: #62596a;
+}
+.mk-api-console :focus-visible {
+  outline: 2px solid #d7bdf5;
+  outline-offset: -2px;
+}
+.mk-api-filename,
+.mk-api-run,
+.mk-api-copy-error {
+  padding-inline: clamp(0.8rem, 2vw, 1.5rem);
+  color: #cbc4d0;
+  font-size: 0.875rem;
+}
+.mk-api-filename {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  color: #d8ebd6;
+  font-family: var(--mono);
+}
+.mk-home .mk-api-console pre {
+  margin: 0.55rem 0 0;
+  padding: 0.4rem clamp(0.8rem, 2vw, 1.5rem) 1.1rem;
+  max-height: 22rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: #f2ecf5;
+  overflow: auto;
+  scrollbar-color: #766a80 #28252e;
+  white-space: pre;
+  font: 500 0.875rem/1.65 var(--mono);
+}
+.mk-api-console pre code {
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  padding: 0;
+}
+.mk-api-console .mk-api-run {
+  margin: 0;
+  padding-block: 0.8rem;
+  border-top: 1px solid #534c59;
+  line-height: 1.5;
+}
+.mk-api-copy-error {
+  display: block;
+  padding-bottom: 0.8rem;
+  color: #ffd4ab;
+}
+.mk-api-result {
+  margin: 0;
+  padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1.25rem, 2.5vw, 2.25rem) 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: #d2e7d9;
+  color: #203c34;
+  border: 1px solid #8ca89b;
+  border-radius: 14px;
+}
+.mk-api-result img {
+  display: block;
+  width: min(100%, 18.5rem);
+  height: auto;
+  box-shadow: 0 7px 18px #28443822;
+}
+.mk-api-result figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.mk-home .mk-api-result a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: #203c34;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.mk-api-result :focus-visible {
+  outline-color: currentColor;
+}
+.mk-api-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .mk-api-intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mk-api-intro h2,
+  .mk-api-intro p {
+    max-width: 48rem;
+  }
+}
+@media (max-width: 640px) {
+  .mk-api-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}

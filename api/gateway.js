@@ -28,7 +28,7 @@ export default {
         ? "/" + paths[0]
         : incoming.pathname;
     if (
-      !/^\/(?:v1\/|public\/|templates\/|tools\/|guides\/|compare\/|examples\/|(?:playground|integrations|pricing|contact|health|openapi\.json|sitemap\.xml|robots\.txt)$)/.test(
+      !/^\/(?:v1\/|public\/|templates\/|tools\/|guides\/|compare\/|examples\/|(?:legal\/(?:data-practices|notices)|playground|integrations|pricing|contact|health|openapi\.json|sitemap\.xml|robots\.txt)$)/.test(
         path,
       )
     )
@@ -43,6 +43,7 @@ export default {
       "cookie",
       "content-type",
       "sec-fetch-site",
+      "origin",
       "idempotency-key",
       "if-unmodified-since-version",
       "accept",

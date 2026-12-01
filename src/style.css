@@ -765,3 +765,21 @@ body .auth-shell .auth-submit:hover {
   background: var(--accent);
   filter: brightness(0.94);
 }
+.managed-form .provider-buttons,
+.managed-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.managed-form label input {
+  display: block;
+  margin-top: 0.45rem;
+}
+.managed-form .auth-password button {
+  width: auto;
+  padding-inline: 0.65rem;
+}
+.managed-form .auth-password input {
+  padding-right: 4rem;
+}

@@ -27,6 +27,8 @@ const guides = {
   "/compare/chromium": "DocKiln and Chromium",
   "/pricing": "Pricing and usage",
   "/contact": "Migration assistance",
+  "/legal/data-practices": "Data practices",
+  "/legal/notices": "Third-party notices",
 };
 const tools = ["invoice", "quote", "certificate", "html", "url", "compress"];
 const paths = [

@@ -1,0 +1,246 @@
+.ds-frame {
+  --ds-accent: #275648;
+  --ds-tint: #d7e7d9;
+  --ds-ink: #242a29;
+  --ds-secondary: #515a55;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 17rem;
+  padding: 1.35rem clamp(0.75rem, 3%, 1.7rem);
+  border-radius: 0.8rem;
+  color-scheme: light;
+  background: var(--ds-tint);
+  color: var(--ds-ink);
+  font-family: var(--sans, Inter, sans-serif);
+}
+.ds-frame *,
+.ds-frame *::before,
+.ds-frame *::after {
+  box-sizing: border-box;
+}
+.ds-paper {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 19rem);
+  padding: 1rem 1.1rem 1.2rem;
+  color: var(--ds-ink);
+  background: #fffefa;
+  box-shadow:
+    0 0.15rem 0.28rem #25251c12,
+    0.22rem 0.32rem 0 #25251c15;
+  border: 1px solid #20282024;
+  border-radius: 2px;
+  font-size: 0.81rem;
+  line-height: 1.35;
+}
+.ds-letterhead,
+.ds-studio,
+.ds-line,
+.ds-total,
+.ds-stats,
+.ds-award,
+.ds-receipt-stamp {
+  display: flex;
+  align-items: center;
+}
+.ds-letterhead {
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.58rem;
+  border-bottom: 1px solid #32362f38;
+}
+.ds-studio {
+  gap: 0.36rem;
+  font-weight: 700;
+  color: var(--ds-accent);
+}
+.ds-studio svg {
+  flex: 0 0 auto;
+}
+.ds-sample-label {
+  font: 600 0.69rem/1.15 var(--mono, monospace);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  color: var(--ds-secondary);
+}
+.ds-title {
+  display: block;
+  margin: 0.7rem 0 0.14rem;
+  font: 680 1.38rem/1.18 var(--sans, Inter, sans-serif);
+  letter-spacing: -0.045em;
+  color: var(--ds-ink);
+}
+.ds-detail {
+  display: block;
+  color: var(--ds-secondary);
+}
+.ds-ledger {
+  margin-top: 0.75rem;
+}
+.ds-line,
+.ds-total {
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.25rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.ds-line > :last-child,
+.ds-total strong {
+  white-space: nowrap;
+}
+.ds-total {
+  margin-top: 0.3rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #383d394d;
+  font-weight: 620;
+  color: var(--ds-accent);
+}
+.ds-total strong {
+  font-size: 1.1rem;
+}
+.ds-receipt {
+  background-image: radial-gradient(#17604626 0.8px, transparent 1px);
+  background-size: 9px 9px;
+}
+.ds-receipt .ds-paper {
+  max-width: 16.5rem;
+  border-top: 3px solid var(--ds-accent);
+}
+.ds-receipt-stamp {
+  gap: 0.25rem;
+  width: fit-content;
+  margin-top: 0.55rem;
+  padding: 0.15rem 0.4rem;
+  color: var(--ds-accent);
+  background: #e5f4e8;
+  border: 1px solid #739983;
+  border-radius: 0.2rem;
+  font-weight: 620;
+}
+.ds-report {
+  --ds-accent: #2a5180;
+  --ds-tint: #d3e1f1;
+}
+.ds-stats {
+  gap: 1.4rem;
+  margin: 0.6rem 0 0.25rem;
+}
+.ds-stats b,
+.ds-month-total b {
+  font-size: 1.3rem;
+  color: var(--ds-accent);
+}
+.ds-chart {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  padding-top: 0.25rem;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 12px,
+    #556b8919 12px 13px
+  );
+}
+.ds-chart > div {
+  width: 14%;
+  display: grid;
+  text-align: center;
+}
+.ds-chart i {
+  background: #8badd5;
+  border-radius: 2px 2px 0 0;
+}
+.ds-chart > div:last-child i {
+  background: var(--ds-accent);
+}
+.ds-chart span {
+  font: 0.7rem/1.4 var(--mono, monospace);
+  background: #fffefa;
+}
+.ds-certificate {
+  --ds-accent: #6a4f14;
+  --ds-tint: #eadcbf;
+}
+.ds-certificate .ds-paper {
+  padding: 0.95rem 1.1rem 0.85rem;
+  text-align: center;
+  outline: 1px solid #ac985c;
+  outline-offset: -0.36rem;
+}
+.ds-certificate .ds-letterhead {
+  border: none;
+}
+.ds-certificate .ds-title {
+  margin-top: 0.25rem;
+  font:
+    1.32rem/1.14 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.ds-certificate .ds-detail {
+  margin: 0.6rem 0 0.12rem;
+}
+.ds-recipient {
+  display: block;
+  font:
+    italic 1.65rem/1.3 Georgia,
+    serif;
+}
+.ds-course {
+  display: block;
+  margin: 0.24rem 0 0.38rem;
+}
+.ds-award {
+  gap: 0.45rem;
+  justify-content: center;
+  color: var(--ds-accent);
+}
+.ds-quote {
+  --ds-accent: #6c3d54;
+  --ds-tint: #ecd5df;
+}
+.ds-quote .ds-paper {
+  border-left: 0.42rem solid #8f6076;
+}
+.ds-quote .ds-title {
+  font:
+    1.55rem/1.2 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.ds-invoice {
+  --ds-accent: #8b452c;
+  --ds-tint: #f0d9c9;
+}
+.ds-invoice .ds-total {
+  padding: 0.35rem 0.5rem;
+  background: #f7ebe3;
+  border-top: 2px solid var(--ds-accent);
+}
+.ds-monthly {
+  --ds-accent: #59427f;
+  --ds-tint: #e0d8ec;
+}
+.ds-month-total {
+  margin: 0.45rem 0 0.35rem;
+}
+.ds-breakdown > div {
+  display: grid;
+  grid-template-columns: minmax(6.2rem, 1.45fr) minmax(1rem, 1fr) auto;
+  align-items: center;
+  gap: 0.3rem;
+  padding-block: 0.08rem;
+}
+.ds-breakdown i {
+  height: 0.38rem;
+  border-radius: 1px;
+  background: #a58dbd;
+}
+.ds-breakdown b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-accent);
+}
