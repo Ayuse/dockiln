@@ -57,7 +57,10 @@ function band(html) {
   html = serialize(fragment);
   return html
     .replaceAll("{page}", '<span class="pageNumber"></span>')
-    .replaceAll("{pages}", '<span class="totalPages"></span>');
+    .replaceAll("{pages}", '<span class="totalPages"></span>')
+    .replaceAll("{date}", '<span class="date"></span>')
+    .replaceAll("{title}", '<span class="title"></span>')
+    .replaceAll("{url}", '<span class="url"></span>');
 }
 export function printOptions(p = {}) {
   if (

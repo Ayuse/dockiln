@@ -187,6 +187,21 @@ test("mobile landing, workspace registration, starter editor and live WASM PDF",
     await tab.waitForFunction(
       () => !document.querySelector(".settings .list-row"),
     );
+    await openPanel(2);
+    await click("New HTML template");
+    await tab.waitForFunction(
+      () =>
+        document.querySelector(
+          'img[alt="Rendered HTML template with sample data"]',
+        )?.naturalWidth === 1200,
+      { timeout: 15000 },
+    );
+    await click("Publish version");
+    await tab.waitForFunction(() =>
+      document
+        .querySelector(".message")
+        ?.textContent.includes("Published version 1"),
+    );
     await click("Sign out");
     await tab.waitForSelector("input[name=email]");
     await tab.type("input[name=email]", "browser@example.test");

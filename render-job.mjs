@@ -205,19 +205,21 @@ try {
           .replaceAll("{pages}", '<span class="totalPages"></span>') +
         "</div>";
       if (format !== "pdf") {
-        if (options.fullPage) {
-          const dimensions = await tab.evaluate(() => [
-            document.documentElement.scrollWidth,
-            document.documentElement.scrollHeight,
-          ]);
-          if (
-            dimensions[0] > 3000 ||
-            dimensions[1] > 6000 ||
-            dimensions[0] * dimensions[1] * options.pixelRatio ** 2 > 8000000
-          )
-            throw Error("Full page exceeds image bounds.");
-        }
         let clip = options.clip;
+        if (options.fullPage) {
+          const session = await tab.createCDPSession();
+          const { cssContentSize } = await session.send(
+            "Page.getLayoutMetrics",
+          );
+          await session.detach();
+          // Freeze the bounded rectangle even if a running page subsequently grows.
+          clip = {
+            x: 0,
+            y: 0,
+            width: Math.ceil(cssContentSize.width),
+            height: Math.ceil(cssContentSize.height),
+          };
+        }
         if (options.captureSelector) {
           const element = await tab.waitForSelector(options.captureSelector, {
             timeout: options.timeoutMs,
@@ -237,7 +239,7 @@ try {
         pdf = await tab.screenshot({
           ...(clip ? { clip } : {}),
           type: format,
-          fullPage: options.fullPage,
+          captureBeyondViewport: Boolean(clip),
           omitBackground: options.transparent,
           ...(format === "png" ? {} : { quality: options.quality }),
         });
