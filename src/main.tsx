@@ -5,10 +5,9 @@ import {
   FileText,
   Settings,
   Layers,
-  Braces,
-  Send,
-  LayoutTemplate,
 } from "lucide-react";
+import Brand from "./Brand";
+import Marketing from "./Marketing";
 import Showcase from "./Showcase";
 import React, { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -107,14 +106,6 @@ function objectJson(source: string): Record<string, unknown> {
     throw new Error("JSON data must be an object.");
   return object as Record<string, unknown>;
 }
-function Brand() {
-  return (
-    <a className="brand" href="/">
-      <img src="/favicon.svg" width="32" height="32" alt="" />
-      DocKiln
-    </a>
-  );
-}
 function Badge({ children }: { children: ReactNode }) {
   return (
     <span className={"badge " + String(children).toLowerCase()}>
@@ -137,130 +128,6 @@ function Nav() {
         </a>
       </nav>
     </header>
-  );
-}
-function Paper() {
-  return (
-    <div className="art">
-      <div className="art-grid" />
-      <div className="paper-back" />
-      <a
-        href="/sample-invoice.pdf"
-        className="sample-sheet"
-        aria-label="Open the generated sample invoice PDF"
-      >
-        <img
-          src="/sample-invoice.webp"
-          alt="Typeset invoice for Studio North with two line items and a total of $1,050.00"
-        />
-      </a>
-      <a className="art-chip" href="/tools/invoice">
-        Edit the sample data →
-      </a>
-    </div>
-  );
-}
-function Marketing() {
-  return (
-    <>
-      <Nav />
-      <main>
-        <section className="hero shell">
-          <div className="hero-copy">
-            <div className="eyebrow">
-              <i /> DOCUMENT GENERATION
-            </div>
-            <h1>
-              Your data.
-              <br />
-              <em>Beautiful documents.</em>
-            </h1>
-            <p>
-              Design reusable templates, map the data you already have, and
-              generate polished PDFs from your workspace or API.
-            </p>
-            <div className="actions">
-              <a className="button" href="/app">
-                Start building <span aria-hidden="true">→</span>
-              </a>
-              <a
-                className="button secondary"
-                href="/sample-invoice.pdf"
-                download
-              >
-                Download sample PDF
-              </a>
-            </div>
-          </div>
-          <Paper />
-        </section>
-        <section id="features" className="feature-band">
-          <div className="shell">
-            <div className="eyebrow">
-              <i /> THE WORKFLOW
-            </div>
-            <h2>Build once. Generate on demand.</h2>
-            <div className="features">
-              {[
-                [
-                  "layout",
-                  "Design a template",
-                  "Start with an invoice, report or another ready-to-edit layout. Preview changes as you work.",
-                ],
-                [
-                  "code",
-                  "Map your data",
-                  "Connect JSON fields to text and repeat entire tables from your arrays. Publish a version when it’s ready.",
-                ],
-                [
-                  "send",
-                  "Generate and deliver",
-                  "Queue PDFs from templates, HTML or public URLs. Download them from your workspace or handle completion with webhooks.",
-                ],
-              ].map(([icon, title, copy]) => (
-                <article className="card" key={title}>
-                  <span className="tile-icon">
-                    {icon === "layout" ? (
-                      <LayoutTemplate />
-                    ) : icon === "code" ? (
-                      <Braces />
-                    ) : (
-                      <Send />
-                    )}
-                  </span>
-                  <h3>{title}</h3>
-                  <p>{copy}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-        <section className="shell marketing-library">
-          <h2>A head start on your next document.</h2>
-          <div className="preset-chips">
-            {presets.map((preset) => (
-              <a
-                href={
-                  "/templates/" +
-                  preset.title.toLowerCase().replaceAll(" ", "-")
-                }
-                key={preset.title}
-              >
-                <i style={{ background: preset.accent }} />
-                {preset.title} →
-              </a>
-            ))}
-          </div>
-        </section>
-      </main>
-      <footer className="shell site-footer">
-        <Brand />
-        <a href="/integrations">Integrations</a>
-        <a href="/pricing">Pricing and usage</a>
-        <a href="/contact">Migration assistance</a>
-        <a href="/docs">API documentation</a>
-      </footer>
-    </>
   );
 }
 function Docs() {

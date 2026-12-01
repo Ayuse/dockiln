@@ -8,6 +8,8 @@ Reviewed packages/config/css/theme.css, packages/ui/build/css/themes/dark.css, a
 
 ## Redistributed fonts and libraries
 
+The homepage uses Barlow Condensed ExtraBold, distributed under the SIL Open Font License 1.1. The license accompanies the self-hosted font in public/fonts/BarlowCondensed-LICENSE.txt.
+
 Inter and JetBrains Mono Latin variable fonts are self-hosted from the @fontsource-variable packages at version 5.3.0 pinned in package-lock.json. Each package's LICENSE was verified as SIL OFL 1.1 before copying. Full copyright and license texts accompany the WOFF2 files in public/fonts. Liberation Sans Regular and Bold are used for documents and browser typesetting. The accompanying distribution copyright and OFL license are in fonts/LICENSE.
 
 Lucide React supplies interface glyphs under the ISC license with Feather-derived MIT material. The icon set's full license is included in public/licenses. DocKiln uses an original cutout D icon and wordmark. The PDF.js browser viewer is Apache-2.0. React and React DOM are MIT. The typst.ts packages and their compiled Typst modules are Apache-2.0. Bundled third-party license texts accompany the browser distribution in public/licenses. Exact resolved versions and integrity hashes are in package-lock.json. Other server libraries retain their license files in the npm installation.
