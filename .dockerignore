@@ -4,3 +4,7 @@ data
 dist
 node_modules
 *.sock
+docs/screenshots
+fixtures
+test
+.github

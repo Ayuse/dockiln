@@ -1,0 +1,7 @@
+# PDFShift research · December 1, 2026
+
+The public product describes Chromium HTML/URL conversion, stored templates, image/screenshot/OG output, CSS and JS injection, waits, headers and footers, async/parallel jobs, callbacks and customer S3. Its public playground and language guides reduce the effort to try an API. The pricing page lists Free 50 monthly credits, Starter $9/500, Boost $24/2,500, Growth $39/5,000 and Business $99/25,000. One credit covers 5 MB of output. Recheck current prices before publishing commercial comparisons. [Product](https://pdfshift.io/) · [Pricing](https://pdfshift.io/pricing/) · [Guides](https://pdfshift.io/guides/)
+
+A January 2020 founder interview describes a 2018 Indie Hackers launch and later discovery through Product Hunt, answers to relevant Quora questions and AlternativeTo. A 2024 follow-up describes a plateau near 300 customers and renewed growth after restarting agency-managed Google Ads. The founder notes delayed and cross-device conversions that complicated measurement. These are historical founder accounts with no controlled causal estimate or evidence of today’s channel mix. [2020 interview](https://www.starterstory.com/convert-html-to-pdf) · [2024 follow-up](https://www.starterstory.com/stories/pdfshift)
+
+DocKiln’s experiments combine useful documents and tutorials, immediate working output, assisted migration and carefully bounded acquisition tests. Ask for voluntary, genuine reviews with appropriate disclosure. Do not incentivize ratings.

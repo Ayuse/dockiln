@@ -2,8 +2,8 @@ PDFShift offers a hosted Chromium conversion service. DocKiln packages a self-ho
 
 | Decision | DocKiln | PDFShift public material |
 |---|---|---|
-| Dynamic pages | Scripts disabled. Inline CSS and embedded image data supported. | CSS and JavaScript injection and rendering waits |
-| Output | PDF, optional lossless stream compression | PDF, images and Open Graph output |
+| Dynamic pages | Scripts disabled. Inline CSS, selector waits, screen or print media and embedded image data supported. | CSS and JavaScript injection and rendering waits |
+| Output | PDF, PNG, JPEG and WebP, OG size presets and optional PDF compression | PDF, images and Open Graph output |
 | Reuse and delivery | Immutable template versions, async jobs, signed callbacks and configured S3-compatible storage | Stored templates, parallel and asynchronous conversion, webhooks and customer S3 |
 | Usage | Counts accepted submissions, configurable monthly limit | Credits based on generated file size, one credit per 5 MB |
 

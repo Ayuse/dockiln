@@ -8,7 +8,10 @@
     "worker": "node worker.mjs",
     "renderer": "node renderer.mjs",
     "build": "tsc && vite build",
-    "migrate": "node db.mjs"
+    "migrate": "node db.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "mcp": "node mcp.mjs"
   },
   "repository": {
     "type": "git",
@@ -36,19 +39,25 @@
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "ipaddr.js": "^2.5.0",
+    "lucide-react": "^1.84.0",
     "marked": "^18.4.0",
+    "pdfjs-dist": "^6.5.438",
     "puppeteer-core": "^25.19.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
     "s3rver": "^3.7.1",
     "sharp": "^0.35.6",
-    "typescript": "^7.0.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0"
   }
 }

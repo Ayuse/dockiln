@@ -1,0 +1,13 @@
+# Third-party notices
+
+## Design research
+
+The Supabase repository was inspected at commit `64433ecf691cec09125965bebaeec6e9d2afd491`. The root LICENSE is Apache-2.0 and packages/ui/package.json declares MIT. The shadcn Button source uses Radix Slot and a size/variant matrix. DocKiln implements the corresponding accessible control variants with native elements, a 40 px target, and original CSS. No files, trademarks, brand assets or font files were copied from Supabase. This avoids applying the root license to separately licensed assets. [Pinned source](https://github.com/supabase/supabase/tree/64433ecf691cec09125965bebaeec6e9d2afd491) · [UI button](https://github.com/supabase/supabase/blob/64433ecf691cec09125965bebaeec6e9d2afd491/packages/ui/src/components/shadcn/ui/button.tsx)
+
+Reviewed packages/config/css/theme.css, packages/ui/build/css/themes/dark.css, apps/www/fonts/index.ts, apps/www/lib/fonts.ts, apps/studio/styles/fonts.css and apps/studio/components/interfaces/Sidebar.tsx. The website font configuration includes Inter, Manrope and Source Code Pro. Studio describes vendored fonts for offline use. The marketing site was inspected on December 1, 2026. [Official website](https://supabase.com/)
+
+## Redistributed fonts and libraries
+
+Inter and JetBrains Mono Latin variable fonts are self-hosted from the @fontsource-variable packages at version 5.3.0 pinned in package-lock.json. Each package's LICENSE was verified as SIL OFL 1.1 before copying. Full copyright and license texts accompany the WOFF2 files in public/fonts. Liberation Sans Regular and Bold are used for documents and browser typesetting. The accompanying distribution copyright and OFL license are in fonts/LICENSE.
+
+Lucide React supplies interface glyphs under the ISC license with Feather-derived MIT material. The icon set's full license is included in public/licenses. DocKiln uses an original cutout D icon and wordmark. The PDF.js browser viewer is Apache-2.0. React and React DOM are MIT. The typst.ts packages and their compiled Typst modules are Apache-2.0. Bundled third-party license texts accompany the browser distribution in public/licenses. Exact resolved versions and integrity hashes are in package-lock.json. Other server libraries retain their license files in the npm installation.

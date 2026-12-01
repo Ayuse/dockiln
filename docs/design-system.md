@@ -1,0 +1,9 @@
+# DocKiln design system
+
+The workspace, marketing shell, and server-rendered public tools share public/theme.css. The default theme uses a charcoal canvas (#111), panel (#171717) and raised surface (#202020). Fine separators (#343434) divide regions. Inputs have a stronger neutral outline (#737373). Primary text is #ededed, supporting text #aaa. Green #3ecf8e carries a dark label. Light mode uses #fafafa, white panels, #171717 type, #585b59 secondary text, and a deeper #147448 for primary buttons with white labels. The theme switch persists one local preference. There is no network tracking.
+
+Inter is the UI face, JetBrains Mono is the code face, and Liberation Sans is embedded in templates. Document previews deliberately retain their paper colors in either theme. Metadata starts at 12 px, inputs and controls at 13–14 px, body at 16 px, app headings at 24–32 px and marketing headings at 40–64 px. The base spacing increment is 4 px. Use 7 px controls, 12 px panels, a minimum 40 px action target and visible keyboard outlines. Theme transitions last 140 ms and respect reduced motion.
+
+The live component reference is **/design-system**. Native buttons, inputs, selects and dialogs use browser semantics. The tab example supports arrow keys. Fieldset disabled states group in-flight actions, output/status regions announce results, and errors use alert semantics. Preview, sample data, publication status and errors are visible in the editor. A keyboard-operable range resizes desktop panes. The mobile layout stacks them.
+
+Browser acceptance captures five views at 390, 768 and 1280 pixels in both modes under docs/screenshots/final. The test checks overflow, tab focus, a visible rendered PDF canvas and its non-background pixels. Automated checks cover the specified token pairs. A full assistive-technology certification has not been conducted. See THIRD_PARTY_NOTICES.md for source paths, revision and licenses.

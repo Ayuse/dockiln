@@ -16,7 +16,7 @@ services:
   web:
     <<: *common
     build: {context: ., target: base}
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${DOCKILN_PORT:-3000}:3000"]
     volumes: ["data:/var/lib/dockiln","ipc:/run/dockiln:ro"]
     environment:
       <<: *data
