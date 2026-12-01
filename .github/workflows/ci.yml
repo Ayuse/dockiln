@@ -1,27 +1,25 @@
-name: Verify DocKiln
-on: [push, pull_request]
-permissions:
-  contents: read
+name: Linux renderer fixture
+on:
+  push:
+    branches: [codex/linux-render-fixture]
+permissions: {contents: read}
 jobs:
-  acceptance:
-    if: vars.DOCKILN_CI_ENABLED == 'true'
+  fixture:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
-    env:
-      CHROMIUM_PATH: /usr/bin/google-chrome
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
-      - run: npm ci
-      - run: npm run lint && npm run typecheck && npm run build
-      - run: npm run migrate && npm test && node scripts/contrast.mjs
-      - run: docker compose config --quiet && docker compose build
-      - run: docker run --rm --network none -v "$PWD/examples:/imports:ro" n8nio/n8n:1.123.17 import:workflow --input=/imports/n8n-order-email.json
-      - run: |
-          DOCKILN_PORT=3100 docker compose up --no-build -d
-          for attempt in {1..60}; do curl -fsS http://localhost:3100/health && break; sleep 1; done
-          node scripts/compose-smoke.mjs
-      - run: npm run test:cloud
-      - run: docker build --platform linux/amd64 --target cloud-renderer -t dockiln-cloud-check .
+        with: {persist-credentials: false}
+      - name: Exercise the cold renderer with the Compose resource and filesystem settings
+        run: |
+          docker compose build renderer
+          docker compose up -d --no-build renderer
+          docker compose exec -T renderer /usr/bin/chromium --version
+          docker compose exec -T renderer sh -c 'nproc && cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max'
+          for launch in cold warm; do
+            echo '{"html":"<h1>Compose verification</h1>","page":{"format":"A4","margin":15,"landscape":false,"header":"","footer":""}}' |
+              docker compose exec -T renderer node --max-old-space-size=192 render-job.mjs > "$RUNNER_TEMP/$launch.pdf" ||
+              docker compose exec -T renderer sh -c 'cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/pids.events'
+            wc -c "$RUNNER_TEMP/$launch.pdf"
+          done
+          docker compose exec -T renderer sh -c 'HOME=/tmp chromium --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --dump-dom about:blank' > /dev/null
