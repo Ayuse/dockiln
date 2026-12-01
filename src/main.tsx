@@ -5,6 +5,11 @@ import {
   FileText,
   Settings,
   Layers,
+  Check,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  SunMoon,
 } from "lucide-react";
 import Brand from "./Brand";
 import Marketing from "./Marketing";
@@ -109,27 +114,12 @@ function Badge({ children }: { children: ReactNode }) {
     </span>
   );
 }
-function Nav() {
-  return (
-    <header className="site-nav shell">
-      <Brand />
-      <nav>
-        <button type="button" data-theme-toggle>
-          Theme
-        </button>
-        <a href="/playground">Playground</a>
-        <a href="/docs">API docs</a>
-        <a className="button small" href="/app">
-          Open workspace <span aria-hidden="true">→</span>
-        </a>
-      </nav>
-    </header>
-  );
-}
 function Access({ onAccount }: { onAccount: (account: Account) => void }) {
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [visible, setVisible] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -150,56 +140,123 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
     }
   }
   return (
-    <>
-      <Nav />
-      <main className="shell access">
-        <div>
-          <h1>
-            Your documents,
+    <main className="auth-shell">
+      <aside className="auth-story" aria-label="About DocKiln">
+        <Brand />
+        <div className="auth-pitch">
+          <h2>
+            Your documents.
             <br />
-            <em>ready to work.</em>
-          </h1>
-          <p>Sign in to manage templates, generation jobs and your API.</p>
+            <span>Ready to deliver.</span>
+          </h2>
+          <p>
+            Take a document from its first template to the PDF your customer
+            receives.
+          </p>
+          <ul>
+            {[
+              "Design and version reusable templates",
+              "Generate PDFs from your own data",
+              "Connect your workflow with the REST API",
+            ].map((item) => (
+              <li key={item}>
+                <Check aria-hidden="true" />
+                {item}
+              </li>
+            ))}
+          </ul>
         </div>
-        <form className="card auth" onSubmit={submit}>
-          <h2>{register ? "Create a workspace" : "Sign in to DocKiln"}</h2>
-          <label>
-            Email
-            <input type="email" name="email" autoComplete="email" required />
-          </label>
-          <label>
-            Password
+        <small>© {new Date().getFullYear()} DocKiln</small>
+      </aside>
+      <section className="auth-side" aria-labelledby="auth-title">
+        <header className="auth-utility">
+          <div className="auth-mobile-brand">
+            <Brand />
+          </div>
+          <button
+            type="button"
+            data-theme-toggle
+            aria-label="Switch color theme"
+          >
+            <SunMoon aria-hidden="true" />
+          </button>
+        </header>
+        <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+          <h1 id="auth-title">
+            {register ? "Create your workspace" : "Welcome back"}
+          </h1>
+          <p>
+            {register
+              ? "Start with a template and generate your first document."
+              : "Sign in to your DocKiln workspace."}
+          </p>
+          <label htmlFor="workspace-email">Email</label>
+          <input
+            id="workspace-email"
+            ref={emailInput}
+            type="email"
+            name="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="you@company.com"
+            required
+          />
+          <label htmlFor="workspace-password">Password</label>
+          <div className="auth-password">
             <input
-              type="password"
+              key={register ? "new" : "current"}
+              id="workspace-password"
+              type={visible ? "text" : "password"}
               name="password"
               minLength={12}
-              autoComplete={register ? "new-password" : "current-password"}
               required
+              autoComplete={register ? "new-password" : "current-password"}
+              aria-describedby={register ? "password-hint" : undefined}
             />
-          </label>
+            <button
+              type="button"
+              aria-label={visible ? "Hide password" : "Show password"}
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? (
+                <EyeOff aria-hidden="true" />
+              ) : (
+                <Eye aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {register && (
+            <small id="password-hint">Use at least 12 characters.</small>
+          )}
           {error && (
-            <p role="alert" className="message error">
+            <p className="auth-error" role="alert">
               {error}
             </p>
           )}
-          <button className="button" disabled={busy}>
+          <button className="button auth-submit" type="submit" disabled={busy}>
             {busy ? "Please wait…" : register ? "Create workspace" : "Sign in"}
+            <ArrowRight aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setRegister(!register);
-              setError("");
-            }}
-          >
-            {register
-              ? "Already have a workspace? Sign in"
-              : "New to DocKiln? Create a workspace"}
-          </button>
+          <div className="auth-switch">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setRegister(!register);
+                setVisible(false);
+                setError("");
+                emailInput.current?.focus();
+              }}
+            >
+              {register ? "Already have a workspace? " : "New to DocKiln? "}
+              <span>{register ? "Sign in" : "Create a workspace"}</span>
+            </button>
+          </div>
         </form>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }
 function PageFields({

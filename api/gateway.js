@@ -1,5 +1,6 @@
 // Vercel Node Function. Only this server-side module handles the origin secret.
 import { isIP } from "node:net";
+import { brandPublicHtml } from "../brand-response.mjs";
 export const maxDuration = 60;
 export default {
   async fetch(request) {
@@ -76,6 +77,14 @@ export default {
       ])
         outgoing.delete(name);
       outgoing.set("cache-control", "private, no-store");
+      if (response.status === 200 && request.method === "GET" &&
+          outgoing.get("content-type")?.startsWith("text/html") &&
+          /^\/(?:templates\/|tools\/|guides\/|compare\/|(?:playground|integrations|pricing|contact)$)/.test(path)) {
+        outgoing.delete("etag");
+        return new Response(brandPublicHtml(path, await response.text(), process.env.APP_ORIGIN), {
+          status: response.status, headers: outgoing,
+        });
+      }
       return new Response(response.body, {
         status: response.status,
         headers: outgoing,

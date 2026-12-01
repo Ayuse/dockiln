@@ -18,10 +18,10 @@
   --control: #737373;
   --ink: #ededed;
   --muted: #aaa;
-  --accent: #3ecf8e;
-  --action-label: #092b1b;
-  --accent-text: #68dda7;
-  --focus: #7de7b7;
+  --accent: #ff651a;
+  --action-label: #261209;
+  --accent-text: #ffad80;
+  --focus: #ffad80;
   --error: #ffb7aa;
   --unit: 4px;
   --sans: Inter, system-ui, sans-serif;
@@ -36,10 +36,10 @@
   --control: #777;
   --ink: #171717;
   --muted: #585b59;
-  --accent: #147448;
-  --accent-text: #11633e;
+  --accent: #ab3b05;
+  --accent-text: #963605;
   --action-label: #fff;
-  --focus: #087443;
+  --focus: #a93c07;
   --error: #9a271c;
   color-scheme: light;
 }
@@ -382,3 +382,6 @@ body .splitter {
 body .settings .card > h2 {
   margin-top: 0;
 }
+
+body .badge.completed, body .badge.delivered {color:var(--success, #72d69e);}
+[data-theme="light"] body .badge.completed, [data-theme="light"] body .badge.delivered {color:#17653d;}

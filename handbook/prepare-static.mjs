@@ -1,3 +1,4 @@
+import { brandHead } from "../brand-head.mjs";
 // Keep generated framework scripts compatible with DocKiln's self-only CSP.
 // Only process our build output. Preserve classic script ordering and module type.
 import { createHash } from "node:crypto";
@@ -46,6 +47,7 @@ for (const entry of await readdir(root, {
         '"></head>',
     );
   }
+  html = html.replace(/<link[^>]+rel="(?:shortcut )?icon"[^>]*>/g, "").replace(/<meta[^>]+name="twitter:card"[^>]*>/g,"").replace("</head>",brandHead(process.env.APP_ORIGIN)+"</head>");
   await writeFile(path, html);
 }
 await copyFile("public/favicon.svg", join(root, "favicon.svg"));

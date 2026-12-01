@@ -1,3 +1,4 @@
+import { brandHead } from "./brand-head.mjs";
 import { marked } from "marked";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createHmac, randomBytes } from "node:crypto";
@@ -55,19 +56,20 @@ const linkList = (paths) =>
     )
     .join("") +
   "</ul>";
+const brandLink='<a href="/" class="brand-link" aria-label="DocKiln home"><span class="dk-lockup" aria-hidden="true"></span></a>';
 function page(path, title, description, body) {
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg"><title>' +
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + brandHead(origin()) + '<title>' +
     esc(title) +
     ' | DocKiln</title><meta name="description" content="' +
     esc(description) +
     '"><link rel="canonical" href="' +
     esc(origin() + path) +
-    '"><link rel="stylesheet" href="/content.css"><link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script><script defer src="/public-tools.js"></script></head><body><header><a href="/" class="logo">DocKiln</a><nav><button data-theme-toggle>Theme</button><a href="/playground">Playground</a> <a href="/integrations">Integrations</a> <a href="/pricing">Usage</a> <a href="/app">Workspace ↗</a></nav></header><main><h1>' +
+    '"><link rel="stylesheet" href="/content.css"><link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script><script defer src="/public-tools.js"></script></head><body><header>' + brandLink + '<nav><button data-theme-toggle>Theme</button><a href="/playground">Playground</a> <a href="/integrations">Integrations</a> <a href="/pricing">Usage</a> <a href="/app">Workspace ↗</a></nav></header><main><h1>' +
     esc(title) +
     "</h1>" +
     body +
-    '</main><footer><a href="/contact">Migration assistance</a> · <a href="/docs">API docs</a> · <a href="/compare/pdfbolt">PDFBolt comparison</a> · <a href="/compare/pdfshift">PDFShift comparison</a></footer></body></html>'
+    '</main><footer>' + brandLink + ' <a href="/contact">Migration assistance</a> · <a href="/docs">API docs</a> · <a href="/compare/pdfbolt">PDFBolt comparison</a> · <a href="/compare/pdfshift">PDFShift comparison</a></footer></body></html>'
   );
 }
 const salt = process.env.GATEWAY_SECRET || randomBytes(32);

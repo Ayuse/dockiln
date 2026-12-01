@@ -1,3 +1,4 @@
+import Brand from "./Brand";
 import { useRef, useState } from "react";
 export default function Showcase() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -6,7 +7,7 @@ export default function Showcase() {
   return (
     <main className="shell docs">
       <header className="row">
-        <a href="/">DocKiln</a>
+        <Brand />
         <button data-theme-toggle>Theme</button>
       </header>
       <h1>Component showcase</h1>
