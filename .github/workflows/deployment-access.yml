@@ -1,0 +1,66 @@
+name: Verify production deployment access
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: dockiln-deployment-access
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'Ayuse/dockiln' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: dockiln-ayuse-20261201
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: dockiln-deployer@dockiln-ayuse-20261201.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Verify existing Cloud Run services
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in dockiln-api dockiln-worker dockiln-renderer; do
+            gcloud run services describe "$service" --project=dockiln-ayuse-20261201 --region=europe-west2 --format='value(metadata.name,status.latestReadyRevisionName)'
+          done
+          gcloud artifacts repositories describe dockiln --project=dockiln-ayuse-20261201 --location=europe-west2 --format='value(name)'
+      - name: Test Cloud Run deployments without changing live traffic
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in dockiln-api dockiln-worker dockiln-renderer; do
+            image=$(gcloud run services describe "$service" --project=dockiln-ayuse-20261201 --region=europe-west2 --format='value(spec.template.spec.containers[0].image)')
+            gcloud run services update "$service" --image="$image" --revision-suffix="access-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --no-traffic --project=dockiln-ayuse-20261201 --region=europe-west2 --quiet
+          done
+      - name: Verify the scoped Vercel identity
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const response = await fetch('https://api.vercel.com/v9/projects/prj_1EIsiTRU1HfkFqskGHSft4ZbdzdA?teamId=team_LCQxVSSVGW3Yoobw1LedfSkW', {
+            headers: { Authorization: `Bearer ${process.env.VERCEL_TOKEN}` },
+          });
+          if (!response.ok) throw new Error(`Vercel access check returned HTTP ${response.status}`);
+          const project = await response.json();
+          if (project.id !== 'prj_1EIsiTRU1HfkFqskGHSft4ZbdzdA') throw new Error('Unexpected Vercel project');
+          console.log('Verified Vercel access to DocKiln');
+          JS
+      - name: Test Vercel preview deployment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_LCQxVSSVGW3Yoobw1LedfSkW
+          VERCEL_PROJECT_ID: prj_1EIsiTRU1HfkFqskGHSft4ZbdzdA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dockiln-access-preview/.vercel/output/static
+          cd /tmp/dockiln-access-preview
+          printf '%s' '{"version":3}' > .vercel/output/config.json
+          printf '%s' '<!doctype html><title>DocKiln deployment check</title><p>Deployment access verified.</p>' > .vercel/output/static/index.html
+          npx --yes vercel@54.18.0 deploy --prebuilt --yes --token="$VERCEL_TOKEN" --scope=ayuses-projects
