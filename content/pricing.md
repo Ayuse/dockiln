@@ -4,4 +4,4 @@ Billing is a test-mode integration. There are no live paid plans or automatic ov
 
 Each accepted job consumes one generation, including a job that subsequently fails. Validation errors, local previews, downloads and rejected quota requests consume zero generations. All keys share the same workspace allowance. The window resets at midnight UTC on the first of the month.
 
-The public playground has its own hourly limits. Self-hosting may incur infrastructure or optional AI provider costs under your own agreements. [Try a sample](/playground) or [create a workspace](/app).
+The public playground has its own hourly limits. Self-hosting may incur infrastructure or optional AI provider costs under your own agreements. [Try a sample](/playground) or [create a workspace](/register).

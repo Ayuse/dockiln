@@ -2,6 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { isIP } from "node:net";
 import { notify } from "./cloud/tasks.mjs";
 import { render } from "./render-client.mjs";
+import { managedAuth, readNeonIdentity, neonMembership, enrollNeon, proxyNeon, finishNeonCallback } from "./neon-identity.mjs";
 import { publicSite } from "./public-site.mjs";
 import express from "express";
 import helmet from "helmet";
@@ -152,7 +153,43 @@ async function session(res, tenant) {
   });
   res.cookie("dockiln", value, { ...cookieOptions, maxAge: days * 1000 });
 }
-app.post("/v1/auth/register", throttledAuth, async (req, res) => {
+function sameOriginWrite(req, _, next) {
+  const origin = req.get("origin");
+  const expected = process.env.APP_ORIGIN
+    ? new URL(process.env.APP_ORIGIN).origin
+    : `${req.protocol}://${req.get("host")}`;
+  if (req.get("sec-fetch-site") === "cross-site" || (origin && origin !== expected))
+    fail(403, "Cross-site account actions are blocked.");
+  next();
+}
+app.get("/v1/auth/config", (_, res) =>
+  res.set("Cache-Control", "no-store").json({ managed: managedAuth }),
+);
+app.get("/auth/complete", finishNeonCallback);
+app.get("/v1/neon/get-session", (req, res) => proxyNeon(req, res, "get-session"));
+app.post("/v1/neon/*endpoint", sameOriginWrite, throttledAuth, (req, res) =>
+  proxyNeon(req, res, req.params.endpoint.join("/")),
+);
+app.post("/v1/auth/enroll", sameOriginWrite, throttledAuth, async (req, res) => {
+  if (!managedAuth) fail(404, "Managed sign-in is disabled.");
+  const identity = await readNeonIdentity(req);
+  if (!identity) fail(401, "Sign in with a verified email first.");
+  let provenTenant;
+  if (req.body?.password !== undefined) {
+    const { password } = credentials({ body: { email: identity.email, password: req.body.password } });
+    const legacy = await db.prepare("SELECT id,password FROM tenants WHERE email=?").get(identity.email);
+    if (!(await passwordMatches(password, legacy?.password || dummy)) || !legacy)
+      fail(401, "The original DocKiln password is incorrect.");
+    provenTenant = legacy.id;
+  }
+  const { tenant } = await enrollNeon(identity, { provenTenant, fallbackHash: dummy });
+  res.clearCookie("dockiln", cookieOptions);
+  res.set("Cache-Control", "no-store").json(
+    await db.prepare("SELECT id,email FROM tenants WHERE id=?").get(tenant),
+  );
+});
+app.post("/v1/auth/register", sameOriginWrite, throttledAuth, async (req, res) => {
+  if (managedAuth) fail(410, "Create an account through DocKiln sign-up.");
   const { email, password } = credentials(req);
   const p = await passwordHash(password);
   const tenant = id();
@@ -168,7 +205,7 @@ app.post("/v1/auth/register", throttledAuth, async (req, res) => {
   await session(res, tenant);
   res.status(201).json({ id: tenant, email });
 });
-app.post("/v1/auth/login", throttledAuth, async (req, res) => {
+app.post("/v1/auth/login", sameOriginWrite, throttledAuth, async (req, res) => {
   const { email, password } = credentials(req);
   const account = await db
     .prepare("SELECT * FROM tenants WHERE email=?")
@@ -178,25 +215,33 @@ app.post("/v1/auth/login", throttledAuth, async (req, res) => {
     !account
   )
     fail(401, "Email or password is incorrect.");
+  if (managedAuth && await db.prepare("SELECT tenant FROM workspace_identities WHERE tenant=?").get(account.id))
+    fail(401, "Use Managed Better Auth to sign in to your linked workspace.");
   await session(res, account.id);
   res.json({ id: account.id, email });
 });
 app.use("/v1", async (req, res, next) => {
   const auth = req.get("authorization");
+  if (!auth && !["GET", "HEAD", "OPTIONS"].includes(req.method))
+    sameOriginWrite(req, res, () => {});
   res.set("Cache-Control", "private, no-store");
   const bearer = /^Bearer (dk_[\w-]{43})$/.exec(auth || "")?.[1];
   const cookie = /(?:^|;\s*)dockiln=([\w-]{43})(?:;|$)/.exec(
     req.get("cookie") || "",
   )?.[1];
-  const identity = auth
-    ? bearer &&
-      (await db
-        .prepare("SELECT tenant FROM keys WHERE hash=? AND enabled=1")
-        .get(hash(bearer)))
-    : cookie &&
-      (await db
-        .prepare("SELECT tenant FROM sessions WHERE hash=? AND expires>?")
-        .get(hash(cookie), now()));
+  const neon = !auth ? await readNeonIdentity(req) : null;
+  const neonWorkspace = neon ? await neonMembership(neon.subject) : null;
+  const identity = bearer
+    ? await db.prepare("SELECT tenant FROM keys WHERE hash=? AND enabled=1").get(hash(bearer))
+    : neonWorkspace
+      ? neonWorkspace
+      : !auth && cookie
+        ? await db.prepare(
+            managedAuth
+              ? "SELECT tenant FROM sessions WHERE hash=? AND expires>? AND NOT EXISTS (SELECT 1 FROM workspace_identities WHERE workspace_identities.tenant=sessions.tenant)"
+              : "SELECT tenant FROM sessions WHERE hash=? AND expires>?",
+          ).get(hash(cookie), now())
+        : null;
   if (!identity) fail(401, "Sign in or provide a valid DocKiln API key.");
   req.tenant = identity.tenant;
   const started = now();
@@ -220,14 +265,9 @@ app.use("/v1", async (req, res, next) => {
       .finally(() => end(...args));
     return res;
   };
-  req.credential = auth ? "key" : "session";
-  req.sessionHash = !auth ? hash(cookie) : null;
-  if (
-    !auth &&
-    !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-    req.get("sec-fetch-site") === "cross-site"
-  )
-    fail(403, "Cross-site account actions are blocked.");
+  req.credential = bearer ? "key" : "session";
+  req.sessionHash = !auth && !neonWorkspace && cookie ? hash(cookie) : null;
+  req.managedSession = Boolean(neonWorkspace);
   const minute = Math.floor(now() / 60000);
   const bucket = await transaction(async () => {
     await db.prepare("DELETE FROM rate_buckets WHERE minute<?").run(minute - 1);
@@ -250,7 +290,9 @@ function accountOnly(req, _, next) {
   next();
 }
 app.post("/v1/auth/logout", accountOnly, async (req, res) => {
-  await db.prepare("DELETE FROM sessions WHERE hash=?").run(req.sessionHash);
+  if (req.managedSession) return proxyNeon(req, res, "sign-out");
+  if (req.sessionHash)
+    await db.prepare("DELETE FROM sessions WHERE hash=?").run(req.sessionHash);
   res.clearCookie("dockiln", cookieOptions).sendStatus(204);
 });
 app.get("/v1/account", async (req, res) =>
@@ -1233,7 +1275,7 @@ if (existsSync("dist/index.html")) {
       },
     }),
   );
-  app.get(["/", "/app", "/design-system"], (_, res) =>
+  app.get(["/", "/app", "/design-system", "/login", "/register", "/forgot-password", "/reset-password", "/auth/callback"], (_, res) =>
     res
       .type("html")
       .send(
@@ -1242,7 +1284,9 @@ if (existsSync("dist/index.html")) {
           '<link rel="canonical" href="' +
             new URL(_.path, process.env.APP_ORIGIN || "http://localhost:3000")
               .href +
-            '"></head>',
+            '">' +
+            (_.path === "/" || _.path === "/design-system" ? "" : '<meta name="robots" content="noindex">') +
+            "</head>",
         ),
       ),
   );

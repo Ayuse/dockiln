@@ -26,7 +26,9 @@ const guides = {
   "/compare/pdfshift": "DocKiln and PDFShift",
   "/compare/chromium": "DocKiln and Chromium",
   "/pricing": "Pricing and usage",
-  "/contact": "Migration assistance",
+  "/contact": "Contact and migration assistance",
+  "/privacy": "Data handling",
+  "/notices": "Open-source notices",
 };
 const tools = ["invoice", "quote", "certificate", "html", "url", "compress"];
 const paths = [
@@ -65,11 +67,11 @@ function page(path, title, description, body) {
     esc(description) +
     '"><link rel="canonical" href="' +
     esc(origin() + path) +
-    '"><link rel="stylesheet" href="/content.css"><link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script><script defer src="/public-tools.js"></script></head><body><header>' + brandLink + '<nav><button data-theme-toggle>Theme</button><a href="/playground">Playground</a> <a href="/integrations">Integrations</a> <a href="/pricing">Usage</a> <a href="/app">Workspace ↗</a></nav></header><main><h1>' +
+    '"><link rel="stylesheet" href="/content.css"><link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script><script defer src="/public-tools.js"></script></head><body><header>' + brandLink + '<nav><button data-theme-toggle>Theme</button><a href="/#product">Features</a> <a href="/#templates">Templates</a> <a href="/docs/">Docs</a> <a href="/pricing">Pricing</a> <a href="/login">Log in</a> <a href="/register">Create account</a></nav></header><main><h1>' +
     esc(title) +
     "</h1>" +
     body +
-    '</main><footer>' + brandLink + ' <a href="/contact">Migration assistance</a> · <a href="/docs">API docs</a> · <a href="/compare/pdfbolt">PDFBolt comparison</a> · <a href="/compare/pdfshift">PDFShift comparison</a></footer></body></html>'
+    '</main><footer>' + brandLink + ' <nav aria-label="Footer"><a href="/playground">Playground</a><a href="/integrations">Integrations</a><a href="/contact">Contact</a><a href="/privacy">Data handling</a><a href="/notices">Open-source notices</a></nav></footer></body></html>'
   );
 }
 const salt = process.env.GATEWAY_SECRET || randomBytes(32);
@@ -115,7 +117,8 @@ export function publicSite(app) {
   for (const [path, title] of Object.entries(guides)) {
     app.get(path, (_, res) => {
       const md = readFileSync(
-        "content/" + path.slice(1).replaceAll("/", "-") + ".md",
+        path === "/notices" ? "THIRD_PARTY_NOTICES.md" :
+          "content/" + path.slice(1).replaceAll("/", "-") + ".md",
         "utf8",
       );
       let body = marked.parse(md);
@@ -172,7 +175,7 @@ export function publicSite(app) {
               t === "compress" ? "Compress a PDF" : t.toUpperCase() + " to PDF",
             ]),
           ) +
-          '<p><a href="/app">Create a workspace</a> to save layouts, publish versions and issue API keys.</p>',
+          '<p><a href="/register">Create a workspace</a> to save layouts, publish versions and issue API keys.</p>',
       ),
     ),
   );

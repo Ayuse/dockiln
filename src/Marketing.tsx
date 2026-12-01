@@ -1,33 +1,53 @@
 import {
-  Award,
   Braces,
   Check,
-  ClipboardList,
   CodeXml,
-  Download,
-  FileChartColumn,
   FileText,
-  Image as ImageIcon,
   LayoutTemplate,
+  Menu,
   Moon,
-  Package,
-  Receipt,
   SlidersHorizontal,
   Sun,
+  X,
 } from "lucide-react";
-import { presets } from "../templates.mjs";
+import { useRef, useState } from "react";
 import Brand from "./Brand";
+import { HomeDetails, HomeFooter, UseCases } from "./HomeDetails";
+import { login, register } from "./auth-paths";
 import "./marketing.css";
 
-const templateIcons = new Map([
-  ["Invoice", FileText],
-  ["Quote", ClipboardList],
-  ["Report", FileChartColumn],
-  ["Certificate", Award],
-  ["Receipt", Receipt],
-  ["Shipping label", Package],
-  ["Social card", ImageIcon],
-]);
+function HomeHeader() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  function close() {
+    setOpen(false);
+    menu.current?.focus();
+  }
+  return (
+    <header className="mk-nav mk-width" onKeyDown={(event) => {
+      if (event.key === "Escape" && open) close();
+    }}>
+      <Brand />
+      <button ref={menu} className="mk-menu" type="button" aria-expanded={open}
+        aria-controls="mk-nav-links" aria-label={open ? "Close menu" : "Open menu"}
+        onClick={() => setOpen(!open)}>
+        {open ? <X size={22} /> : <Menu size={22} />}
+      </button>
+      <nav id="mk-nav-links" aria-label="Main navigation" data-open={open}>
+        <a href="/#product" onClick={() => { if (open) close(); }}>Features</a>
+        <a href="/#templates" onClick={() => { if (open) close(); }}>Templates</a>
+        <a href="/docs/">Docs</a>
+        <a href="/pricing">Pricing</a>
+        <button type="button" data-theme-toggle aria-label="Toggle color theme">
+          <Sun className="mk-sun" size={18} />
+          <Moon className="mk-moon" size={18} />
+        </button>
+        <a href={login}>Log in</a>
+        <a className="mk-cta mk-nav-cta" href={register}>Create account</a>
+      </nav>
+    </header>
+  );
+}
 
 function Workflow() {
   return (
@@ -57,8 +77,7 @@ function Workflow() {
           </div>
           <h3>Design a template</h3>
           <p>
-            Start with a ready-to-edit layout and preview your document as you
-            work.
+            Start with an invoice, report or proposal layout, or supply your own HTML. Preview it and publish a reusable template.
           </p>
           <a href="/playground">Explore the playground</a>
         </article>
@@ -82,8 +101,7 @@ function Workflow() {
           </div>
           <h3>Map your data</h3>
           <p>
-            Connect JSON fields to your template and turn arrays into rows in a
-            table.
+            Map the customer, order or report fields your app already has to JSON. Turn arrays of line items into table rows.
           </p>
           <a href="/tools/invoice">Edit the sample data</a>
         </article>
@@ -99,8 +117,7 @@ function Workflow() {
           </div>
           <h3>Generate and deliver</h3>
           <p>
-            Queue PDFs from your workspace or API and use webhooks to track
-            completion.
+            Submit a job and poll or receive a webhook. Download the file for your app or pass it to the next step of your workflow.
           </p>
           <a href="/docs">Read the API docs</a>
         </article>
@@ -113,25 +130,7 @@ export default function Marketing() {
   return (
     <div className="mk-home">
       <div className="mk-cover">
-        <header className="mk-nav mk-width">
-          <Brand />
-          <nav aria-label="Main navigation">
-            <a href="/playground">Playground</a>
-            <a href="/docs">API docs</a>
-            <button
-              type="button"
-              data-theme-toggle
-              aria-label="Toggle color theme"
-              title="Toggle color theme"
-            >
-              <Sun className="mk-sun" size={18} />
-              <Moon className="mk-moon" size={18} />
-            </button>
-            <a className="mk-cta mk-nav-cta" href="/app">
-              Open workspace
-            </a>
-          </nav>
-        </header>
+        <HomeHeader />
       </div>
       <main>
         <div className="mk-cover">
@@ -141,7 +140,7 @@ export default function Marketing() {
           >
             <div className="mk-hero-copy">
               <div className="mk-kicker">
-                <CodeXml size={18} /> Document generation
+                <CodeXml size={18} /> For small SaaS teams and automation agencies
               </div>
               <h1>
                 Your data.
@@ -149,15 +148,15 @@ export default function Marketing() {
                 <span>Beautiful documents.</span>
               </h1>
               <p>
-                Turn the data you already have into polished PDFs with reusable
-                templates and one API.
+                Generate invoices, reports and certificates from your app or workflow
+                without maintaining PDF infrastructure.
               </p>
               <div className="mk-actions">
-                <a className="mk-cta" href="/app">
-                  Start building
+                <a className="mk-cta" href={register}>
+                  Create account
                 </a>
-                <a className="mk-download" href="/sample-invoice.pdf" download>
-                  <Download size={17} /> Download sample PDF
+                <a className="mk-download" href="/playground">
+                  Try the playground
                 </a>
               </div>
             </div>
@@ -179,40 +178,11 @@ export default function Marketing() {
             </a>
           </section>
         </div>
-        <section className="mk-templates" aria-labelledby="templates-title">
-          <div className="mk-width mk-template-row">
-            <h2 id="templates-title">Templates</h2>
-            <div className="mk-template-links">
-              {presets.map(({ title }) => {
-                const Icon = templateIcons.get(title) ?? FileText;
-                return (
-                  <a
-                    key={title}
-                    href={
-                      "/templates/" + title.toLowerCase().replaceAll(" ", "-")
-                    }
-                  >
-                    <Icon size={19} />
-                    {title}
-                  </a>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        <UseCases />
         <Workflow />
+        <HomeDetails />
       </main>
-      <footer className="mk-footer">
-        <div className="mk-width">
-          <Brand />
-          <nav aria-label="Footer navigation">
-            <a href="/integrations">Integrations</a>
-            <a href="/pricing">Pricing and usage</a>
-            <a href="/contact">Migration assistance</a>
-            <a href="/docs">API documentation</a>
-          </nav>
-        </div>
-      </footer>
+      <HomeFooter />
     </div>
   );
 }

@@ -5,16 +5,17 @@ import {
   FileText,
   Settings,
   Layers,
-  Check,
   Eye,
   EyeOff,
   ArrowRight,
-  SunMoon,
 } from "lucide-react";
 import Brand from "./Brand";
 import Marketing from "./Marketing";
+import type { ManagedConfig } from "./ManagedAccess";
+import { authPaths } from "./auth-paths";
+import { AuthStory, AuthUtility } from "./AuthLayout";
 import Showcase from "./Showcase";
-import React, { useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { presets, typst, definitionValid } from "../templates.mjs";
@@ -125,7 +126,9 @@ function Badge({ children }: { children: ReactNode }) {
   );
 }
 function Access({ onAccount }: { onAccount: (account: Account) => void }) {
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(
+    () => location.pathname === "/register" || new URLSearchParams(location.search).get("mode") === "register",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
@@ -151,46 +154,9 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
   }
   return (
     <main className="auth-shell">
-      <aside className="auth-story" aria-label="About DocKiln">
-        <Brand />
-        <div className="auth-pitch">
-          <h2>
-            Your documents.
-            <br />
-            <span>Ready to deliver.</span>
-          </h2>
-          <p>
-            Take a document from its first template to the PDF your customer
-            receives.
-          </p>
-          <ul>
-            {[
-              "Design and version reusable templates",
-              "Generate PDFs from your own data",
-              "Connect your workflow with the REST API",
-            ].map((item) => (
-              <li key={item}>
-                <Check aria-hidden="true" />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <small>© {new Date().getFullYear()} DocKiln</small>
-      </aside>
+      <AuthStory />
       <section className="auth-side" aria-labelledby="auth-title">
-        <header className="auth-utility">
-          <div className="auth-mobile-brand">
-            <Brand />
-          </div>
-          <button
-            type="button"
-            data-theme-toggle
-            aria-label="Switch color theme"
-          >
-            <SunMoon aria-hidden="true" />
-          </button>
-        </header>
+        <AuthUtility />
         <form className="auth-form" onSubmit={submit} aria-busy={busy}>
           <h1 id="auth-title">
             {register ? "Create your workspace" : "Welcome back"}
@@ -206,6 +172,7 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
             ref={emailInput}
             type="email"
             name="email"
+            maxLength={254}
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
@@ -220,6 +187,7 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
               type={visible ? "text" : "password"}
               name="password"
               minLength={12}
+              maxLength={128}
               required
               autoComplete={register ? "new-password" : "current-password"}
               aria-describedby={register ? "password-hint" : undefined}
@@ -254,6 +222,7 @@ function Access({ onAccount }: { onAccount: (account: Account) => void }) {
               type="button"
               disabled={busy}
               onClick={() => {
+                history.replaceState(null, "", register ? "/app?mode=login" : "/app?mode=register");
                 setRegister(!register);
                 setVisible(false);
                 setError("");
@@ -1569,26 +1538,63 @@ function Workspace({
     </div>
   );
 }
+const ManagedAccess = lazy(() => import("./ManagedAccess"));
+
 function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [config, setConfig] = useState<ManagedConfig | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const path = location.pathname;
+  const workspacePath = path === "/app" || authPaths.has(path);
   useEffect(() => {
-    if (location.pathname === "/app")
-      api<Account>("/account")
-        .then(setAccount)
-        .catch(() => setAccount(null));
-  }, []);
-  if (location.pathname === "/design-system") return <Showcase />;
-  if (location.pathname !== "/app") return <Marketing />;
+    if (!workspacePath) return;
+    Promise.all([
+      api<ManagedConfig>("/auth/config").catch(() => null),
+      fetch("/v1/account", { cache: "no-store" }).then(async (response) => {
+        if (response.status === 401) return null;
+        if (!response.ok) throw Error("The workspace service is unavailable. Please try again.");
+        return await response.json() as Account;
+      }),
+    ]).then(([auth, workspace]) => {
+      setConfig(auth);
+      if (workspace && path !== "/reset-password") history.replaceState(null, "", "/app");
+      setAccount(workspace);
+    }).catch((failure) => setLoadError(errorText(failure)));
+  }, [workspacePath, path]);
+  useEffect(() => {
+    if (!account || !config?.managed) return;
+    function restore() {
+      if (document.visibilityState !== "visible") return;
+      fetch("/v1/account", { cache: "no-store" }).then((response) => {
+        if (response.status === 401) {
+          history.replaceState(null, "", "/login");
+          setAccount(null);
+        }
+      }).catch(() => {});
+    }
+    document.addEventListener("visibilitychange", restore);
+    const refresh = window.setInterval(restore, 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", restore);
+      clearInterval(refresh);
+    };
+  }, [account, config]);
+  if (path === "/design-system") return <Showcase />;
+  if (!workspacePath) return <Marketing />;
+  if (loadError) return <main className="shell"><p role="alert">{loadError}</p><button onClick={() => location.reload()}>Try again</button></main>;
   if (account === undefined)
-    return (
-      <main className="shell">
-        <p>Loading workspace…</p>
-      </main>
-    );
-  return account ? (
-    <Workspace account={account} logout={() => setAccount(null)} />
-  ) : (
-    <Access onAccount={setAccount} />
-  );
+    return <main className="shell"><p role="status">Loading workspace…</p></main>;
+  if (config?.managed && (!account || location.pathname === "/reset-password")) {
+    return <Suspense fallback={<main className="shell" role="status">Loading sign-in…</main>}>
+      <ManagedAccess providers={config.managed.providers} />
+    </Suspense>;
+  }
+  if (account) return <Workspace account={account} logout={() => setAccount(null)} />;
+  if (["/forgot-password", "/reset-password", "/auth/callback"].includes(path))
+    return <main className="shell"><p>Managed sign-in is currently unavailable.</p><a href="/login">Return to sign in</a></main>;
+  return <Access onAccount={(session) => {
+    history.replaceState(null, "", "/app");
+    setAccount(session);
+  }} />;
 }
 createRoot(document.getElementById("root")!).render(<App />);

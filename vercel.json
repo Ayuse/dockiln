@@ -34,12 +34,22 @@
       "continue": true
     },
     {
-      "src": "/((?:app|design-system))",
+      "src": "/((?:app|design-system|login|register|forgot-password|reset-password))",
       "headers": {
         "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
-        "X-Content-Type-Options": "nosniff"
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer"
       },
       "dest": "/$1.html"
+    },
+    {
+      "src": "/auth/callback",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer"
+      },
+      "dest": "/auth-callback.html"
     },
     {
       "src": "/(?:index\\.html)?",

@@ -1,5 +1,6 @@
 // Vercel Node Function. Only this server-side module handles the origin secret.
 import { isIP } from "node:net";
+import { brandPublicHtml, isPublicContent } from "../brand-response.mjs";
 export const maxDuration = 60;
 export default {
   async fetch(request) {
@@ -28,7 +29,7 @@ export default {
         ? "/" + paths[0]
         : incoming.pathname;
     if (
-      !/^\/(?:v1\/|public\/|templates\/|tools\/|guides\/|compare\/|examples\/|(?:playground|integrations|pricing|contact|health|openapi\.json|sitemap\.xml|robots\.txt)$)/.test(
+      !/^\/(?:v1\/|auth\/complete$|public\/|templates\/|tools\/|guides\/|compare\/|examples\/|(?:playground|integrations|pricing|contact|privacy|notices|health|openapi\.json|sitemap\.xml|robots\.txt)$)/.test(
         path,
       )
     )
@@ -43,6 +44,7 @@ export default {
       "cookie",
       "content-type",
       "sec-fetch-site",
+      "origin",
       "idempotency-key",
       "if-unmodified-since-version",
       "accept",
@@ -76,6 +78,13 @@ export default {
       ])
         outgoing.delete(name);
       outgoing.set("cache-control", "private, no-store");
+      if (response.status === 200 && request.method === "GET" &&
+          outgoing.get("content-type")?.startsWith("text/html") && isPublicContent(path)) {
+        const original = await response.text();
+        const branded = brandPublicHtml(path, original, process.env.APP_ORIGIN);
+        if (branded !== original) outgoing.delete("etag");
+        return new Response(branded, { status: response.status, headers: outgoing });
+      }
       return new Response(response.body, {
         status: response.status,
         headers: outgoing,

@@ -765,3 +765,7 @@ body .auth-shell .auth-submit:hover {
   background: var(--accent);
   filter: brightness(0.94);
 }
+
+.auth-providers { display: grid; gap: .65rem; margin: 1rem 0; }
+.auth-links { margin-top: .9rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .65rem 1rem; }
+.auth-links button { padding: .3rem .5rem; }

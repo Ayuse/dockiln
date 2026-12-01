@@ -10,6 +10,11 @@ const shell = await readFile("dist/index.html", "utf8");
 for (const [file, path, title] of [
   ["index", "/", "DocKiln — Your data. Beautiful documents."],
   ["app", "/app", "Workspace | DocKiln"],
+  ["login", "/login", "Log in | DocKiln"],
+  ["register", "/register", "Create account | DocKiln"],
+  ["forgot-password", "/forgot-password", "Forgot password | DocKiln"],
+  ["reset-password", "/reset-password", "Reset password | DocKiln"],
+  ["auth-callback", "/auth/callback", "Completing sign-in | DocKiln"],
   ["design-system", "/design-system", "Design system | DocKiln"],
 ]) {
   await writeFile(
@@ -22,7 +27,7 @@ for (const [file, path, title] of [
           app.origin +
           path +
           '">' +
-          (path === "/app" ? '<meta name="robots" content="noindex">' : "") +
+          (path !== "/" && path !== "/design-system" ? '<meta name="robots" content="noindex">' : "") +
           "</head>",
       ),
   );
