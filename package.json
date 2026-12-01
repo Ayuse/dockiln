@@ -1,0 +1,54 @@
+{
+  "name": "dockiln",
+  "version": "1.0.0",
+  "description": "DocKiln — document generation, reusable templates, and PDF APIs.",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.mjs",
+    "worker": "node worker.mjs",
+    "renderer": "node renderer.mjs",
+    "build": "tsc && vite build",
+    "migrate": "node db.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ayuse/dockiln.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Ayuse/dockiln/issues"
+  },
+  "homepage": "https://github.com/Ayuse/dockiln#readme",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
+    "@myriaddreamin/typst.ts": "^0.7.0",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "ipaddr.js": "^2.5.0",
+    "marked": "^18.4.0",
+    "puppeteer-core": "^25.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "s3rver": "^3.7.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

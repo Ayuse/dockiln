@@ -1,0 +1,11 @@
+CREATE TABLE tenants(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE sessions(hash TEXT PRIMARY KEY, tenant TEXT NOT NULL REFERENCES tenants(id), expires INTEGER NOT NULL);
+CREATE TABLE keys(id TEXT PRIMARY KEY, tenant TEXT NOT NULL REFERENCES tenants(id), name TEXT NOT NULL, hash TEXT UNIQUE NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE templates(id TEXT PRIMARY KEY, tenant TEXT NOT NULL REFERENCES tenants(id), draft TEXT NOT NULL, published INTEGER, updated INTEGER NOT NULL);
+CREATE TABLE versions(template TEXT NOT NULL REFERENCES templates(id), version INTEGER NOT NULL, definition TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(template,version));
+CREATE TABLE jobs(id TEXT PRIMARY KEY, tenant TEXT NOT NULL REFERENCES tenants(id), source TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', error TEXT, storage TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX jobs_pending ON jobs(status,created);
+CREATE INDEX jobs_usage ON jobs(tenant,created);
+CREATE TABLE hooks(tenant TEXT PRIMARY KEY REFERENCES tenants(id), url TEXT NOT NULL, secret TEXT NOT NULL);
+CREATE TABLE deliveries(id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), url TEXT NOT NULL, secret TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
+CREATE TABLE rate_buckets(tenant TEXT NOT NULL REFERENCES tenants(id), minute INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(tenant,minute));
