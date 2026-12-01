@@ -1,7 +1,8 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
-RUN --mount=type=secret,id=build_ca,mode=0444 NODE_EXTRA_CA_CERTS=/run/secrets/build_ca npm ci
+RUN --mount=type=secret,id=build_ca,mode=0444 \
+    if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi && npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
@@ -11,6 +12,9 @@ RUN mkdir -p /var/lib/dockiln /run/dockiln && chown node:node /var/lib/dockiln /
 ENV DATA_DIR=/var/lib/dockiln RENDER_SOCKET=/run/dockiln/render.sock
 
 FROM runtime AS tools
+# The slim base lacks a system CA bundle. Bootstrap HTTPS with Node's bundled
+# Mozilla roots, then install the distribution's maintained CA package.
+RUN node -e "const fs=require('node:fs');fs.mkdirSync('/etc/ssl/certs',{recursive:true});fs.writeFileSync('/etc/ssl/certs/ca-certificates.crt',require('node:tls').rootCertificates.join('\\n'))"
 RUN --mount=type=secret,id=build_ca,mode=0444 \
     sed -i "s|http://deb.debian.org|https://deb.debian.org|g" /etc/apt/sources.list.d/debian.sources && \
     if [ -f /run/secrets/build_ca ]; then echo 'Acquire::https::CaInfo "/run/secrets/build_ca";' > /etc/apt/apt.conf.d/99session-ca; fi && \
