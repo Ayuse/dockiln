@@ -11,3 +11,4 @@ test-results/
 !.env.example
 .vercel/
 *.local.yaml
+handbook/.astro/

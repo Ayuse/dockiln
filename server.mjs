@@ -768,7 +768,7 @@ if (existsSync("dist/index.html")) {
       },
     }),
   );
-  app.get(["/", "/app", "/docs", "/design-system"], (_, res) =>
+  app.get(["/", "/app", "/design-system"], (_, res) =>
     res
       .type("html")
       .send(

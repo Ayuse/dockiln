@@ -1,5 +1,5 @@
 import { marked } from "marked";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createHmac, randomBytes } from "node:crypto";
 import { presets, typst, interpolate } from "./templates.mjs";
 import { db, transaction, id, now, Problem } from "./db.mjs";
@@ -30,7 +30,16 @@ const guides = {
 const tools = ["invoice", "quote", "certificate", "html", "url", "compress"];
 const paths = [
   "/",
-  "/docs",
+  "/docs/",
+  ...(existsSync("dist/docs")
+    ? readdirSync("dist/docs", { withFileTypes: true })
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            existsSync("dist/docs/" + entry.name + "/index.html"),
+        )
+        .map((entry) => "/docs/" + entry.name + "/")
+    : []),
   "/playground",
   ...Object.keys(guides),
   ...presets.map((d) => "/templates/" + slug(d.title)),

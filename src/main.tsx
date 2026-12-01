@@ -71,10 +71,6 @@ const defaultPage: Page = {
 };
 const sampleHtml =
   "<h1>Order confirmation</h1><style>body { font-family: sans-serif; color: #173b31; }</style><p>Thank you for your order.</p>";
-const curl = `curl http://localhost:3000/v1/documents \\
-  -H "Authorization: Bearer $DOCKILN_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"html":"<h1>Order confirmed</h1>"}'`;
 async function api<T>(
   path: string,
   method = "GET",
@@ -260,66 +256,6 @@ function Marketing() {
         <a href="/contact">Migration assistance</a>
         <a href="/docs">API documentation</a>
       </footer>
-    </>
-  );
-}
-function Docs() {
-  const [copied, copy] = useState(false);
-  return (
-    <>
-      <Nav />
-      <main className="shell docs">
-        <div className="eyebrow">
-          <i /> DEVELOPERS
-        </div>
-        <h1>DocKiln API</h1>
-        <p>
-          Use a workspace API key as a Bearer token. Start a job, poll its
-          status, then download the PDF. Every job belongs to the authenticated
-          workspace.
-        </p>
-        <a href="/openapi.json" className="button">
-          Download OpenAPI
-        </a>
-        <section className="card">
-          <h2>Generate a PDF</h2>
-          <pre>{curl}</pre>
-          <button
-            onClick={() =>
-              navigator.clipboard
-                .writeText(curl)
-                .then(() => copy(true))
-                .catch(() => copy(false))
-            }
-          >
-            {copied ? "Copied" : "Copy cURL"}
-          </button>
-          <p>
-            The response includes the job ID and returns HTTP 202. Poll{" "}
-            <code>GET /v1/documents/&#123;id&#125;</code> until it reaches{" "}
-            <code>completed</code> or <code>failed</code>. Fetch{" "}
-            <code>GET /v1/documents/&#123;id&#125;/pdf</code> to download.
-          </p>
-        </section>
-        <section className="card">
-          <h2>Templates and webhooks</h2>
-          <p>
-            Send <code>templateId</code>, optional <code>version</code>, and a{" "}
-            <code>data</code> object to use a published template. Configure an
-            HTTPS webhook in workspace settings to receive completion events.
-            Verify its signature over the timestamp, a period, and the raw body
-            using HMAC-SHA256.
-          </p>
-        </section>
-        <section className="card">
-          <h2>URL rendering</h2>
-          <p>
-            DocKiln downloads the public HTML and renders a static snapshot.
-            Inline CSS and embedded data images work. Scripts and external
-            assets are disabled.
-          </p>
-        </section>
-      </main>
     </>
   );
 }
@@ -1449,7 +1385,6 @@ function App() {
         .catch(() => setAccount(null));
   }, []);
   if (location.pathname === "/design-system") return <Showcase />;
-  if (location.pathname === "/docs") return <Docs />;
   if (location.pathname !== "/app") return <Marketing />;
   if (account === undefined)
     return (

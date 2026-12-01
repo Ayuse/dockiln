@@ -53,3 +53,7 @@ Set CAPTURE_DESIGN=1 for the browser test to regenerate the responsive screensho
 ## London cloud deployment
 
 Use the [Vercel, Cloud Run and Neon runbook](docs/cloud-deployment.md) for the stateless deployment, credential boundaries, SQLite import, release probe and account-side commands. Run `npm run test:cloud` on Linux/amd64 with Docker, Chromium, gcc, Node 24 and Poppler to exercise local cloud fixtures.
+
+## Documentation site
+
+Open `/docs/` on a running instance. The handbook uses Astro Starlight at build time, with local Pagefind search and highlighted, copyable examples. Edit articles under `handbook/src/content/docs`. Run `npm run build` to build the application and handbook, or `npm run build:docs` to rebuild just the documentation in an existing build. Run `node --test test/docs.test.mjs` after building to verify search, mobile navigation and the copy-to-PDF quickstart against real local services.

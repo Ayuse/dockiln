@@ -7,13 +7,14 @@
     "start": "node server.mjs",
     "worker": "node worker.mjs",
     "renderer": "node renderer.mjs",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && npm run build:docs",
     "migrate": "node db.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "mcp": "node mcp.mjs",
     "build:vercel": "npm run build && node scripts/build-vercel.mjs",
-    "test:cloud": "bash scripts/cloud-fixtures.sh"
+    "test:cloud": "bash scripts/cloud-fixtures.sh",
+    "build:docs": "ASTRO_TELEMETRY_DISABLED=1 astro build --root handbook && node handbook/prepare-static.mjs"
   },
   "repository": {
     "type": "git",
@@ -54,10 +55,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@astrojs/starlight": "^0.43.2",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "astro": "^7.4.13",
+    "cookie": "^2.0.2",
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "s3rver": "^3.7.1",
