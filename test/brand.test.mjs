@@ -36,7 +36,7 @@ test("approved brand assets, manifest, responsive lockups and social metadata ac
           const target=path==="/app" && width===1440?".auth-story .brand":selector;
           const metrics=await page.$eval(target,e=>{const mark=e.querySelector(".dk-lockup"),r=mark.getBoundingClientRect();return {asset:getComputedStyle(mark).backgroundImage,ratio:r.width/r.height,name:e.getAttribute("aria-label"),text:e.textContent.trim()};});
           const asset=width===390?"icon.svg":path==="/"?"logo-light.svg":path==="/app"?"logo-dark.svg":"logo-"+theme+".svg";
-          assert.ok(metrics.asset.includes("/brand/"+asset),path+" "+metrics.asset);assert.ok(metrics.name.startsWith("DocKiln"));assert.ok(!metrics.text.includes("DocKiln"));assert.ok(Math.abs(metrics.ratio-(width===390?1:1356/400))<0.02);
+          assert.ok(metrics.asset.includes("/brand/"+asset),path+" "+metrics.asset);assert.ok(metrics.name.startsWith("DocKiln"));assert.ok(!metrics.text.includes("DocKiln"));assert.ok(Math.abs(metrics.ratio-(width===390?1:1136/240))<0.02);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path+" overflow");
           if(path==="/" || (path==="/tools/html" && width===1440 && theme==="light"))await capture((path==="/"?"home":"tool")+"-"+width+"-"+theme);
         }
