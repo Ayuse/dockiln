@@ -1,0 +1,29 @@
+---
+title: DocKiln documentation
+description: Turn JSON, HTML or a public web page into a downloadable document. Start with one request, then move repeated layouts into versioned templates.
+---
+import {Icon} from '@astrojs/starlight/components';
+import RequestSample from '../../components/RequestSample.astro';
+
+<div class="entry-links">
+  <a href="/docs/quickstart/"><Icon name="window" size="1.35rem" /><strong>Generate your first PDF</strong><span>Create a key, submit HTML and download the finished file.</span></a>
+  <a href="/docs/templates/"><Icon name="document" size="1.35rem" /><strong>Build a reusable template</strong><span>Map JSON fields, repeat table rows and publish a layout.</span></a>
+</div>
+
+## The document request
+
+With a [workspace API key](/docs/authentication/) and your instance URL in the environment, send HTML to the documents endpoint.
+
+<RequestSample />
+
+A successful submission returns **202 Accepted** with a job ID. Use that ID to [check the result and download the PDF](/docs/quickstart/#download-the-result). To try the built-in layouts before creating a workspace, use the [sample playground](/playground).
+
+## Choose an input
+
+| Input | When to use it |
+| --- | --- |
+| Published template + JSON | Invoices, receipts or reports that share a layout and need predictable pagination. |
+| HTML with inline CSS | A custom print layout or a raster image of self-contained markup. |
+| Public URL | A static snapshot of a public HTML page. Embed the styles and images the output needs. |
+
+[Rendering options](/docs/generation/) cover paper sizes, page numbers, screenshots and readiness controls.

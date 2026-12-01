@@ -9,3 +9,9 @@ The checkpoint images show the first light-theme build and the earlier blank emb
 | Editor | [Dark](final/editor-1280-dark.png) | [Light](final/editor-1280-light.png) | [Mobile](final/editor-390-dark.png) |
 | Documents | [Dark](final/jobs-1280-dark.png) | [Light](final/jobs-1280-light.png) | [Mobile](final/jobs-390-dark.png) |
 | Settings | [Dark](final/settings-1280-dark.png) | [Light](final/settings-1280-light.png) | [Mobile](final/settings-390-dark.png) |
+
+## Documentation handbook
+
+Captured from the compiled Starlight pages on the local DocKiln server. The documentation test opens search, follows a result, switches themes and verifies the commands copied from the articles.
+
+[Desktop overview](handbook/overview-desktop.png) · [Dark quickstart](handbook/quickstart-dark.png) · [Mobile overview](handbook/overview-mobile.png) · [Mobile navigation](handbook/mobile-navigation.png)

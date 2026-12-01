@@ -10,7 +10,6 @@ const shell = await readFile("dist/index.html", "utf8");
 for (const [file, path, title] of [
   ["index", "/", "DocKiln — Your data. Beautiful documents."],
   ["app", "/app", "Workspace | DocKiln"],
-  ["docs", "/docs", "API documentation | DocKiln"],
   ["design-system", "/design-system", "Design system | DocKiln"],
 ]) {
   await writeFile(

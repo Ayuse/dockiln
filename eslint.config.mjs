@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import ts from "typescript-eslint";
 import globals from "globals";
 export default [
-  { ignores: ["dist/**", "node_modules/**", "data/**", "docs/screenshots/**"] },
+  { ignores: ["dist/**", "handbook/.astro/**", "node_modules/**", "data/**", "docs/screenshots/**"] },
   {
     files: ["**/*.mjs", "**/*.js"],
     ...js.configs.recommended,

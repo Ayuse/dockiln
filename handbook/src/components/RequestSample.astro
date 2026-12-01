@@ -1,0 +1,5 @@
+---
+import {Code} from "@astrojs/starlight/components";
+import request from "../request.sh?raw";
+---
+<Code code={request.trimEnd()} lang="bash" title="Terminal" />

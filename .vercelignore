@@ -7,3 +7,5 @@ docs/screenshots/
 .vercel/
 test/
 fixtures/
+handbook/node_modules/
+handbook/.astro/
