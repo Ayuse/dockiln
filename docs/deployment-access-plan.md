@@ -54,3 +54,18 @@ should be pasted into chat or committed to Git.
 
 GitHub uses immutable OIDC subjects. The required subject is
 `repo:Ayuse@33384123/dockiln@1478619972:environment:production`.
+
+## Verified December 1, 2026
+
+GitHub Actions run [46647333532](https://github.com/Ayuse/dockiln/actions/runs/46647333532)
+passed all steps at commit `3573be7`: Google federation, reading the existing
+services/registry, deploying three no-traffic revisions, Vercel project access,
+and creating a preview that reached READY. Original production traffic remained
+on the original API/worker/renderer revisions. This is a deployment-permission
+test, not acceptance or promotion of the new homepage/auth application.
+
+Use the Vercel REST deployment API with the project-scoped token. CLI 54.18.0
+attempts a user-profile lookup and fails with User not found for this identity;
+do not expand token scope to work around that. The working request and readiness
+poll are in the workflow. Neon, OAuth, SMTP and migrations remain separate
+production release prerequisites.
