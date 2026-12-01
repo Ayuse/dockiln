@@ -58,9 +58,30 @@ jobs:
           VERCEL_PROJECT_ID: prj_1EIsiTRU1HfkFqskGHSft4ZbdzdA
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p /tmp/dockiln-access-preview/.vercel/output/static
-          cd /tmp/dockiln-access-preview
-          printf '%s' '{"version":3}' > .vercel/output/config.json
-          printf '%s' '<!doctype html><title>DocKiln deployment check</title><p>Deployment access verified.</p>' > .vercel/output/static/index.html
-          npx --yes vercel@54.18.0 deploy --prebuilt --yes --token="$VERCEL_TOKEN" --scope=ayuses-projects
+          node --input-type=module <<'JS'
+          const headers = { Authorization: `Bearer ${process.env.VERCEL_TOKEN}`, 'Content-Type': 'application/json' };
+          const base = 'https://api.vercel.com';
+          const team = '?teamId=team_LCQxVSSVGW3Yoobw1LedfSkW';
+          const response = await fetch(`${base}/v13/deployments${team}`, {
+            method: 'POST', headers, body: JSON.stringify({
+              name: 'dockiln', project: process.env.VERCEL_PROJECT_ID,
+              files: [
+                { file: 'index.html', data: '<!doctype html><title>DocKiln deployment check</title><p>Deployment access verified.</p>' },
+                { file: 'vercel.json', data: JSON.stringify({version: 2, builds: [{src: 'index.html', use: '@vercel/static'}]}) }
+              ],
+              meta: { purpose: 'scoped-deployment-access-test', githubRun: process.env.GITHUB_RUN_ID }
+            })
+          });
+          if (!response.ok) throw new Error(`Deployment creation failed: HTTP ${response.status}`);
+          let deployment = await response.json();
+          console.log(`Created preview ${deployment.id}: https://${deployment.url}`);
+          for (let attempt = 0; attempt < 60; attempt++) {
+            const result = await fetch(`${base}/v13/deployments/${deployment.id}${team}`, {headers});
+            if (!result.ok) throw new Error(`Deployment check failed: HTTP ${result.status}`);
+            deployment = await result.json();
+            if (deployment.readyState === 'READY') { console.log('Vercel preview deployment READY'); process.exit(0); }
+            if (['ERROR', 'CANCELED'].includes(deployment.readyState)) throw new Error(`Preview ${deployment.readyState}: ${deployment.errorMessage || 'see deployment logs'}`);
+            await new Promise(resolve => setTimeout(resolve, 5000));
+          }
+          throw new Error('Preview readiness timeout');
+          JS

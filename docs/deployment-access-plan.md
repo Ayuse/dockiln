@@ -2,11 +2,13 @@
 
 The user approved the scoped deployment setup on December 1, 2026. The
 production GitHub environment permits only the main branch. Google federation
-is configured and authenticated successfully in GitHub Actions. Vercel token
-creation is pending the account owner's interactive identity verification.
-GitHub Actions run 46643110553 attempt 2 successfully deployed no-traffic
-revisions for all three Cloud Run services. Vercel verification failed because
-the token is not yet stored; the full release path is not ready.
+is configured with short-lived credentials. Vercel's project-scoped token is
+stored as the environment secret `VERCEL_TOKEN` and expires March 1, 2027.
+No personal CLI credential or Google service-account key was copied to CI.
+
+The access verification workflow is `.github/workflows/deployment-access.yml`,
+dispatched on main. Credentials are available inside this GitHub Actions
+production job, not directly inside an arbitrary Codex cloud terminal.
 
 ## Approved permission boundaries
 
