@@ -69,3 +69,41 @@ attempts a user-profile lookup and fails with User not found for this identity;
 do not expand token scope to work around that. The working request and readiness
 poll are in the workflow. Neon, OAuth, SMTP and migrations remain separate
 production release prerequisites.
+
+## Release from the protected GitHub environment
+
+The **Release DocKiln** workflow is manually dispatched on `main`. The requested full SHA must equal the actual dispatch commit. The access-check workflow and release workflow share a concurrency group. Vercel Git deployments from main are disabled in `vercel.json`. The approved project API handles preview creation and canonical promotion. The token expiry is March 1, 2027.
+
+```bash
+git fetch origin main
+release_sha=$(git rev-parse origin/main)
+gh workflow run release.yml -R Ayuse/dockiln --ref main -f release_sha="$release_sha" -f phase=prepare
+gh run list -R Ayuse/dockiln -w release.yml --commit "$release_sha"
+```
+
+**Prepare** runs lint, typecheck, the public build, application/browser tests, PostgreSQL/cloud fixtures and contrast checks without production secrets. It passes the tested static build to a fresh runner, builds the three Linux images from a Git archive of the same SHA, and exercises the images together through Compose. The project API receives the tested frontend files, the matching gateway and route configuration. Preview runtime settings must be isolated from production data. Dynamic preview features require a configured preview backend. The job publishes the same tested images to the existing Google registry. Its `release-receipt` artifact contains the immutable image digests, preview deployment ID, previous canonical deployment ID and service traffic allocations. It expires after 14 days. Prepare leaves Cloud Run revisions, the production alias, Neon and live sign-in alone.
+
+Subsequent dispatches require the same SHA and the successful **prepare** run ID. The workflow verifies the repository run, event, branch, workflow path, success and artifact identity. If main advances before cutover, prepare the new main SHA. Capture and archive the receipt with the operator's backup before its artifact expires. To dispatch a phase after its prerequisites are satisfied:
+
+```bash
+gh workflow run release.yml -R Ayuse/dockiln --ref main \
+  -f release_sha="$release_sha" -f candidate_run="$prepare_run_id" -f phase="$phase"
+```
+
+| Phase | When the operator runs it | Effect |
+| --- | --- | --- |
+| `hold` | The maintenance window is open, live traffic still matches the receipt, and the authorized database, storage, Tasks and Scheduler operators are ready. | Provisions the candidate's maintenance-only API revision and returns 503 to new API requests. Drain accepted work, pause dispatch, and capture consistent backups. |
+| `stage` | The owner has restored a rehearsal copy, applied production migrations 001–007 under the migration role, verified existing data and runtime grants, and completed the auth provider/sender rehearsal below. | Updates only the three existing Cloud Run services using receipt digests and zero traffic. API and worker have auto-migration disabled. The API remains in maintenance. |
+| `promote` | Inspect the staged revisions, pinned bindings, provider settings, previous traffic and backup; coordinate queue/scheduler resumption and canonical OAuth verification with the operator. | Builds the production deployment from the recorded Vercel preview with production environment settings. Checks the canonical alias, then routes renderer, worker and API in that order. New writes can resume when API traffic opens. |
+| `verify` | After dispatch resumes. Bind an authorized disposable workspace key as production environment secret `DOCKILN_VERIFY_KEY`, then revoke it after the check. | Checks health, managed sign-in configuration, login route, idempotent jobs, GCS-backed PDF content and image dimensions. A local authorized operator can alternatively run `scripts/check-release.mjs`. Complete real inbox and OAuth acceptance in a browser. |
+| `restore` | Before reopening writes, with the API on the captured maintenance revision and the pre-migration data/object pair already restored and checked. | Returns Vercel and Cloud Run to the receipt's exact deployments and percentages. After customer writes, reconcile them and use the forward-recovery instructions first. |
+
+**External prerequisites** belong to the existing authorized operators. The deployment identity has no migration-owner, bucket-backup, Tasks/Scheduler administration or Neon control-plane credentials. It does not create roles, IAM bindings, secrets, OAuth clients or subscriptions.
+
+- Use the protected owner connection to the existing Neon project and branch. Back up the application schema and matching private GCS objects; rehearse restoration. Apply migrations 005–007 if 001–004 are already present. Compare workspace, key, usage and document state, verify the new table grants, and retain the restricted runtime role.
+- Enable Managed Better Auth for the intended production branch. Verify the exact trusted origin, required email verification with links, reset-session revocation, disabled production localhost access, and a working DocKiln-owned SMTP sender. Verify delivered verification, resend and reset messages in the authorized inbox.
+- Configure and rehearse DocKiln-owned Google and GitHub apps, their branch-specific Neon callback URLs, consent, cancellation, verified identity and existing-workspace ownership proof. Keep legacy login available for unlinked users. Recheck on the canonical site after opening.
+- Supply production environment **variables** `NEON_AUTH_BASE_URL`, `NEON_AUTH_PROVIDERS` (the verified providers), and `NEON_AUTH_COOKIE_SECRET_VERSION` (numeric version of `dockiln-neon-auth-cookie`). Verify the existing API runtime identity can read that specific version. Keep its value in Secret Manager. After checking the backup, schema, runtime and auth evidence, set `DOCKILN_SCHEMA_AUTH_READY_SHA` to the exact release SHA. Clear it when the window closes. For a pre-open restore only, set `DOCKILN_RESTORED_SHA` after verifying the matched restored data and closed admissions.
+- The receipt and readiness markers do not grant database or provider access. A stage startup failure keeps normal admissions closed. A partial promotion can be retried with the same receipt if state still matches the expected baseline or the selected candidate. Record actual state first. Avoid a database rewind after new work is admitted.
+
+Use the schema, backup, preservation, budget and acceptance details in the [managed auth release runbook](managed-auth-release.md). For this credential route, dispatch the workflow phases in place of the local Vercel/Cloud Run mutation commands in that document.

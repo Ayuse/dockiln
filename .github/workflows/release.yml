@@ -1,0 +1,206 @@
+name: Release DocKiln
+run-name: DocKiln ${{ inputs.phase }} · ${{ inputs.release_sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full 40-character SHA of the main commit to release
+        required: true
+        type: string
+      phase:
+        description: Prepare is safe before database and auth cutover
+        required: true
+        type: choice
+        default: prepare
+        options: [prepare, hold, stage, promote, restore, verify]
+      candidate_run:
+        description: Successful prepare run ID for later phases
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: dockiln-deployment-access
+  cancel-in-progress: false
+env:
+  APP_ORIGIN: https://dockiln.vercel.app
+  DOCKILN_API_ORIGIN: https://dockiln-api-byomjs5bua-nw.a.run.app
+jobs:
+  source:
+    if: github.repository_id == '1478619972' && github.repository_owner_id == '33384123' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bind dispatch to exact main commit
+        env:
+          REQUESTED: ${{ inputs.release_sha }}
+          PHASE: ${{ inputs.phase }}
+          RUN: ${{ inputs.candidate_run }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED" =~ ^[0-9a-f]{40}$ && "$REQUESTED" == "$GITHUB_SHA" ]]
+          if [[ "$PHASE" != prepare ]]; then [[ "$RUN" =~ ^[1-9][0-9]*$ ]]; fi
+
+  test:
+    needs: source
+    if: inputs.phase == 'prepare'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHROMIUM_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils qpdf
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build:vercel
+          npm test
+          npm run test:cloud
+          node scripts/contrast.mjs
+          tar -czf "$RUNNER_TEMP/web.tgz" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web.tgz
+          retention-days: 3
+          if-no-files-found: error
+
+  prepare:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions: {contents: read, id-token: write}
+    env:
+      CANDIDATE_RUN: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Build and exercise exact container images before registry login
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+          bash scripts/release/build-images.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web
+      - name: Use tested frontend
+        run: tar -xzf "$RUNNER_TEMP/web/web.tgz"
+      - id: baseline
+        env: {VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}"}
+        run: node scripts/release/vercel.mjs baseline
+      - id: preview
+        env: {VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}"}
+        run: node scripts/release/vercel.mjs preview
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: dockiln-ayuse-20261201
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: dockiln-deployer@dockiln-ayuse-20261201.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Publish tested images and capture serving traffic
+        env:
+          PREVIEW_ID: ${{ steps.preview.outputs.id }}
+          BASELINE_UI: ${{ steps.baseline.outputs.id }}
+        run: |
+          export RECEIPT="$RUNNER_TEMP/release-receipt.json"
+          bash scripts/release/cloud.sh publish
+          cat "$RECEIPT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-receipt
+          path: ${{ runner.temp }}/release-receipt.json
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error
+
+  operate:
+    needs: source
+    if: inputs.phase != 'prepare'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: {contents: read, actions: read, id-token: write}
+    env:
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+      PHASE: ${{ inputs.phase }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Verify completed preparation and external prerequisites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          READY_SHA: ${{ vars.DOCKILN_SCHEMA_AUTH_READY_SHA }}
+          RESTORED_SHA: ${{ vars.DOCKILN_RESTORED_SHA }}
+        run: |
+          set -euo pipefail
+          export RECEIPT="$RUNNER_TEMP/release-receipt.json"
+          echo "RECEIPT=$RECEIPT" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
+            jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/release.yml" and .conclusion=="success"' >/dev/null
+          gh run download "$CANDIDATE_RUN" --name release-receipt --dir "$RUNNER_TEMP"
+          jq -e --arg sha "$GITHUB_SHA" --arg run "$CANDIDATE_RUN" '.sha==$sha and .run==$run and (.images|keys)==["api","renderer","worker"]' "$RECEIPT" >/dev/null
+          case "$PHASE" in
+            stage|promote) [[ "$READY_SHA" == "$GITHUB_SHA" ]] || { echo 'Production schema, runtime grants and managed identity readiness must be recorded for this commit.' >&2; exit 1; };;
+            restore) [[ "$RESTORED_SHA" == "$GITHUB_SHA" ]] || { echo 'Confirm matched database/object restore and closed admissions first.' >&2; exit 1; };;
+          esac
+          echo "PREVIEW_ID=$(jq -er '.preview | select(test(\"^dpl_[a-zA-Z0-9]+$\"))' "$RECEIPT")" >> "$GITHUB_ENV"
+          echo "BASELINE_UI=$(jq -er '.baselineUI | select(test(\"^dpl_[a-zA-Z0-9]+$\"))' "$RECEIPT")" >> "$GITHUB_ENV"
+      - uses: google-github-actions/auth@v3
+        if: inputs.phase != 'verify'
+        with:
+          project_id: dockiln-ayuse-20261201
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: dockiln-deployer@dockiln-ayuse-20261201.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+        if: inputs.phase != 'verify'
+      - if: inputs.phase == 'hold'
+        run: bash scripts/release/cloud.sh hold
+      - if: inputs.phase == 'stage'
+        env:
+          NEON_AUTH_BASE_URL: ${{ vars.NEON_AUTH_BASE_URL }}
+          NEON_AUTH_PROVIDERS: ${{ vars.NEON_AUTH_PROVIDERS }}
+          COOKIE_VERSION: ${{ vars.NEON_AUTH_COOKIE_SECRET_VERSION }}
+        run: bash scripts/release/cloud.sh stage
+      - if: inputs.phase == 'promote'
+        run: bash scripts/release/cloud.sh check-stage
+      - if: inputs.phase == 'promote'
+        env: {VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}"}
+        run: node scripts/release/vercel.mjs production
+      - if: inputs.phase == 'promote'
+        run: bash scripts/release/cloud.sh promote
+      - if: inputs.phase == 'restore'
+        run: bash scripts/release/cloud.sh check-hold
+      - if: inputs.phase == 'restore'
+        env: {VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}"}
+        run: node scripts/release/vercel.mjs restore
+      - if: inputs.phase == 'restore'
+        run: bash scripts/release/cloud.sh restore
+      - if: inputs.phase == 'verify'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          npm ci --omit=dev
+          curl -fsS "$APP_ORIGIN/health" | jq -e '.status=="ok"'
+          curl -fsS "$APP_ORIGIN/v1/auth/config" | jq -e '.managed and (.providers|sort)==["github","google"]'
+          curl -fsS "$APP_ORIGIN/login" | grep -q '<div id="root">'
+      - if: inputs.phase == 'verify'
+        env: {DOCKILN_VERIFY_KEY: "${{ secrets.DOCKILN_VERIFY_KEY }}"}
+        run: node scripts/check-release.mjs
