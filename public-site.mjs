@@ -61,20 +61,20 @@ function page(path, title, description, body) {
     '</main><footer><a href="/contact">Migration assistance</a> · <a href="/docs">API docs</a> · <a href="/compare/pdfbolt">PDFBolt comparison</a> · <a href="/compare/pdfshift">PDFShift comparison</a></footer></body></html>'
   );
 }
-const salt = randomBytes(32);
-function budget(ip, group, limit, total) {
+const salt = process.env.GATEWAY_SECRET || randomBytes(32);
+async function budget(ip, group, limit, total) {
   const hour = Math.floor(now() / 3600000);
   const key = createHmac("sha256", salt)
     .update(ip || "unknown")
     .digest("hex");
-  transaction(() => {
-    db.prepare("DELETE FROM public_budget WHERE hour<?").run(hour - 1);
+  await transaction(async () => {
+    await db.prepare("DELETE FROM public_budget WHERE hour<?").run(hour - 1);
     const add = db.prepare(
-      "INSERT INTO public_budget VALUES(?,?,1) ON CONFLICT(bucket,hour) DO UPDATE SET count=count+1 WHERE count<? RETURNING count",
+      "INSERT INTO public_budget VALUES(?,?,1) ON CONFLICT(bucket,hour) DO UPDATE SET count=public_budget.count+1 WHERE public_budget.count<? RETURNING count",
     );
     if (
-      !add.get(group + "-all", hour, total) ||
-      !add.get(group + key, hour, limit)
+      !(await add.get(group + "-all", hour, total)) ||
+      !(await add.get(group + key, hour, limit))
     )
       throw new Problem(429, "Demo limit reached. Try again next hour.");
   });
@@ -119,8 +119,8 @@ export function publicSite(app) {
       res.send(page(path, title, md.split("\n")[0], body));
     });
   }
-  app.post("/public/contact", (req, res) => {
-    budget(req.ip, "contact", 3, 40);
+  app.post("/public/contact", async (req, res) => {
+    await budget(req.clientAddress || req.ip, "contact", 3, 40);
     const { email, note } = req.body || {};
     if (
       typeof email !== "string" ||
@@ -134,15 +134,12 @@ export function publicSite(app) {
         422,
         "Enter your email and a short document description.",
       );
-    db.prepare("DELETE FROM migration_requests WHERE created<?").run(
-      now() - 30 * 86400000,
-    );
-    db.prepare("INSERT INTO migration_requests VALUES(?,?,?,?)").run(
-      id(),
-      email,
-      note,
-      now(),
-    );
+    await db
+      .prepare("DELETE FROM migration_requests WHERE created<?")
+      .run(now() - 30 * 86400000);
+    await db
+      .prepare("INSERT INTO migration_requests VALUES(?,?,?,?)")
+      .run(id(), email, note, now());
     res
       .status(201)
       .json({ message: "Your request is in the operator’s migration inbox." });
@@ -250,7 +247,7 @@ export function publicSite(app) {
   app.post("/public/render", async (req, res) => {
     if (inflight)
       throw new Problem(429, "Another demo is rendering. Try again shortly.");
-    budget(req.ip, "render", 6, 60);
+    await budget(req.clientAddress || req.ip, "render", 6, 60);
     const { kind, input } = req.body || {};
     if (typeof input !== "string" || !input.trim())
       throw new Problem(422, "Provide demo input.");

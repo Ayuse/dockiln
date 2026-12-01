@@ -29,3 +29,17 @@ CMD ["node","worker.mjs"]
 
 FROM worker AS renderer
 CMD ["node","renderer.mjs"]
+
+# Only the Cloud Run renderer requires the inherited network syscall filter.
+FROM alpine:3.22 AS guard-build
+RUN --mount=type=secret,id=build_ca,mode=0444 \
+    if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi && \
+    apk add --no-cache gcc musl-dev linux-headers
+COPY cloud/no-network.c /src/no-network.c
+RUN cc -O2 -Wall -Werror -static /src/no-network.c -o /dockiln-no-network
+
+FROM tools AS cloud-renderer
+COPY --from=guard-build /dockiln-no-network /usr/local/bin/dockiln-no-network
+COPY --from=build --chown=node:node /app /app
+USER node
+CMD ["node","renderer.mjs"]

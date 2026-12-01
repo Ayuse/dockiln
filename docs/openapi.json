@@ -1614,6 +1614,8 @@
             ]
           },
           "storage": {
+            "description": "Workspace filesystem (local), private workspace bucket (gcs), or customer S3 (object). Null until persisted.",
+            "enum": ["local", "gcs", "object", null],
             "type": [
               "string",
               "null"

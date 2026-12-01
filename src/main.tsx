@@ -702,7 +702,7 @@ function Workspace({
                   <td>
                     {j.storage === "object"
                       ? "S3"
-                      : j.storage === "local"
+                      : j.storage === "local" || j.storage === "gcs"
                         ? "Workspace"
                         : "—"}
                   </td>

@@ -23,3 +23,5 @@ jobs:
           DOCKILN_PORT=3100 docker compose up --no-build -d
           for attempt in {1..60}; do curl -fsS http://localhost:3100/health && break; sleep 1; done
           node scripts/compose-smoke.mjs
+      - run: npm run test:cloud
+      - run: docker build --platform linux/amd64 --target cloud-renderer -t dockiln-cloud-check .

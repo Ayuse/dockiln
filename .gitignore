@@ -4,3 +4,10 @@ data/
 .env
 *.sock
 test-results/
+
+.vercel/
+
+.env.*
+!.env.example
+.vercel/
+*.local.yaml

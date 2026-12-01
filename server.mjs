@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+import { notify } from "./cloud/tasks.mjs";
 import { render } from "./render-client.mjs";
 import { publicSite } from "./public-site.mjs";
 import express from "express";
@@ -22,6 +24,31 @@ import { load, configure, destination, safeConfig } from "./storage.mjs";
 import { seal } from "./webhooks.mjs";
 
 const app = express();
+if (
+  process.env.K_SERVICE &&
+  (!process.env.GCS_BUCKET ||
+    !process.env.RENDER_SERVICE_URL ||
+    !process.env.TASK_QUEUE_PATH ||
+    !process.env.TASK_INVOKER_EMAIL ||
+    !process.env.TASK_WORKER_URL ||
+    process.env.COOKIE_SECURE === "false" ||
+    !process.env.APP_ORIGIN?.startsWith("https://") ||
+    (process.env.GATEWAY_SECRET || "").length < 32)
+) {
+  throw Error("Missing secure stateless API configuration.");
+}
+if (process.env.GATEWAY_SECRET) {
+  app.use((req, res, next) => {
+    if (
+      hash(req.get("x-dockiln-gateway") || "") !==
+      hash(process.env.GATEWAY_SECRET)
+    )
+      return res.sendStatus(403);
+    const ip = req.get("x-dockiln-client-ip");
+    req.clientAddress = isIP(ip || "") ? ip : "unknown";
+    next();
+  });
+}
 const secure = process.env.COOKIE_SECURE !== "false";
 const days = 7 * 86400;
 const quota = Number(process.env.MONTHLY_QUOTA || 100);
@@ -37,7 +64,7 @@ const basePage = {
 };
 const cookieOptions = { httpOnly: true, sameSite: "lax", secure, path: "/" };
 const dummy = await passwordHash(token());
-const attemptBuckets = new Map();
+const authSalt = process.env.GATEWAY_SECRET || token();
 const plain = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
 const fail = (status, message) => {
@@ -71,16 +98,23 @@ app.get("/openapi.json", (_, res) =>
 );
 app.get("/v1/library", (_, res) => res.json(presets));
 
-function throttledAuth(req, _, next) {
-  const current = now();
-  for (const [key, entry] of attemptBuckets)
-    if (entry.until < current) attemptBuckets.delete(key);
-  const key = req.ip;
-  const entry = attemptBuckets.get(key) || { count: 0, until: current + 60000 };
-  if (entry.count >= 15 || attemptBuckets.size >= 10000)
+async function throttledAuth(req, res, next) {
+  const minute = Math.floor(now() / 60000);
+  const key = hash(authSalt + "|" + (req.clientAddress || req.ip));
+  const allowed = await transaction(async () => {
+    await db.prepare("DELETE FROM auth_budget WHERE minute<?").run(minute - 1);
+    const increment = db.prepare(
+      "INSERT INTO auth_budget VALUES(?,?,1) ON CONFLICT(bucket,minute) DO UPDATE SET count=auth_budget.count+1 WHERE auth_budget.count<? RETURNING count",
+    );
+    return (
+      (await increment.get("all", minute, 10000)) &&
+      (await increment.get(key, minute, 15))
+    );
+  });
+  if (!allowed) {
+    res.set("Retry-After", "60");
     fail(429, "Too many sign-in attempts. Try again in one minute.");
-  entry.count++;
-  attemptBuckets.set(key, entry);
+  }
   next();
 }
 function credentials(req) {
@@ -97,15 +131,13 @@ function credentials(req) {
   }
   return { email: email.trim().toLowerCase(), password };
 }
-function session(res, tenant) {
+async function session(res, tenant) {
   const value = token();
-  transaction(() => {
-    db.prepare("DELETE FROM sessions WHERE expires<?").run(now());
-    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
-      hash(value),
-      tenant,
-      now() + days * 1000,
-    );
+  await transaction(async () => {
+    await db.prepare("DELETE FROM sessions WHERE expires<?").run(now());
+    await db
+      .prepare("INSERT INTO sessions VALUES(?,?,?)")
+      .run(hash(value), tenant, now() + days * 1000);
   });
   res.cookie("dockiln", value, { ...cookieOptions, maxAge: days * 1000 });
 }
@@ -114,31 +146,31 @@ app.post("/v1/auth/register", throttledAuth, async (req, res) => {
   const p = await passwordHash(password);
   const tenant = id();
   try {
-    db.prepare("INSERT INTO tenants VALUES(?,?,?,?)").run(
-      tenant,
-      email,
-      p,
-      now(),
-    );
+    await db
+      .prepare("INSERT INTO tenants VALUES(?,?,?,?)")
+      .run(tenant, email, p, now());
   } catch (error) {
-    if (error.errcode === 2067) fail(409, "This email is already registered.");
+    if (error.errcode === 2067 || error.code === "23505")
+      fail(409, "This email is already registered.");
     throw error;
   }
-  session(res, tenant);
+  await session(res, tenant);
   res.status(201).json({ id: tenant, email });
 });
 app.post("/v1/auth/login", throttledAuth, async (req, res) => {
   const { email, password } = credentials(req);
-  const account = db.prepare("SELECT * FROM tenants WHERE email=?").get(email);
+  const account = await db
+    .prepare("SELECT * FROM tenants WHERE email=?")
+    .get(email);
   if (
     !(await passwordMatches(password, account?.password || dummy)) ||
     !account
   )
     fail(401, "Email or password is incorrect.");
-  session(res, account.id);
+  await session(res, account.id);
   res.json({ id: account.id, email });
 });
-app.use("/v1", (req, res, next) => {
+app.use("/v1", async (req, res, next) => {
   const auth = req.get("authorization");
   res.set("Cache-Control", "private, no-store");
   const bearer = /^Bearer (dk_[\w-]{43})$/.exec(auth || "")?.[1];
@@ -147,11 +179,13 @@ app.use("/v1", (req, res, next) => {
   )?.[1];
   const identity = auth
     ? bearer &&
-      db.prepare("SELECT tenant FROM keys WHERE hash=?").get(hash(bearer))
+      (await db
+        .prepare("SELECT tenant FROM keys WHERE hash=?")
+        .get(hash(bearer)))
     : cookie &&
-      db
+      (await db
         .prepare("SELECT tenant FROM sessions WHERE hash=? AND expires>?")
-        .get(hash(cookie), now());
+        .get(hash(cookie), now()));
   if (!identity) fail(401, "Sign in or provide a valid DocKiln API key.");
   req.tenant = identity.tenant;
   req.credential = auth ? "key" : "session";
@@ -163,11 +197,11 @@ app.use("/v1", (req, res, next) => {
   )
     fail(403, "Cross-site account actions are blocked.");
   const minute = Math.floor(now() / 60000);
-  const bucket = transaction(() => {
-    db.prepare("DELETE FROM rate_buckets WHERE minute<?").run(minute - 1);
-    return db
+  const bucket = await transaction(async () => {
+    await db.prepare("DELETE FROM rate_buckets WHERE minute<?").run(minute - 1);
+    return await db
       .prepare(
-        "INSERT INTO rate_buckets VALUES(?,?,1) ON CONFLICT(tenant,minute) DO UPDATE SET count=count+1 WHERE count<? RETURNING count",
+        "INSERT INTO rate_buckets VALUES(?,?,1) ON CONFLICT(tenant,minute) DO UPDATE SET count=rate_buckets.count+1 WHERE rate_buckets.count<? RETURNING count",
       )
       .get(req.tenant, minute, rate);
   });
@@ -183,23 +217,25 @@ function accountOnly(req, _, next) {
     fail(403, "Sign in to change account settings.");
   next();
 }
-app.post("/v1/auth/logout", accountOnly, (req, res) => {
-  db.prepare("DELETE FROM sessions WHERE hash=?").run(req.sessionHash);
+app.post("/v1/auth/logout", accountOnly, async (req, res) => {
+  await db.prepare("DELETE FROM sessions WHERE hash=?").run(req.sessionHash);
   res.clearCookie("dockiln", cookieOptions).sendStatus(204);
 });
-app.get("/v1/account", (req, res) =>
+app.get("/v1/account", async (req, res) =>
   res.json(
-    db.prepare("SELECT id,email FROM tenants WHERE id=?").get(req.tenant),
+    await db.prepare("SELECT id,email FROM tenants WHERE id=?").get(req.tenant),
   ),
 );
-function usage(tenant) {
+async function usage(tenant) {
   const date = new Date();
   const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
   const resetsAt = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
   return {
-    used: db
-      .prepare("SELECT COUNT(*) AS n FROM jobs WHERE tenant=? AND created>=?")
-      .get(tenant, start).n,
+    used: (
+      await db
+        .prepare("SELECT COUNT(*) AS n FROM jobs WHERE tenant=? AND created>=?")
+        .get(tenant, start)
+    ).n,
     quota,
     resetsAt,
   };
@@ -223,61 +259,61 @@ app.post("/v1/preview-image", accountOnly, async (req, res) => {
     fail(error.transient ? 503 : 422, error.message);
   }
 });
-app.get("/v1/storage", accountOnly, (req, res) =>
-  res.json(safeConfig(destination(req.tenant)) || {}),
+app.get("/v1/storage", accountOnly, async (req, res) =>
+  res.json(safeConfig(await destination(req.tenant)) || {}),
 );
-app.put("/v1/storage", accountOnly, (req, res) =>
-  res.json(configure(req.tenant, req.body)),
+app.put("/v1/storage", accountOnly, async (req, res) =>
+  res.json(await configure(req.tenant, req.body)),
 );
-app.delete("/v1/storage", accountOnly, (req, res) => {
-  db.prepare("DELETE FROM destinations WHERE tenant=?").run(req.tenant);
+app.delete("/v1/storage", accountOnly, async (req, res) => {
+  await db.prepare("DELETE FROM destinations WHERE tenant=?").run(req.tenant);
   res.sendStatus(204);
 });
-app.get("/v1/usage", (req, res) => res.json(usage(req.tenant)));
-app.get("/v1/keys", accountOnly, (req, res) =>
+app.get("/v1/usage", async (req, res) => res.json(await usage(req.tenant)));
+app.get("/v1/keys", accountOnly, async (req, res) =>
   res.json(
-    db
+    await db
       .prepare(
         "SELECT id,name,created FROM keys WHERE tenant=? ORDER BY created DESC",
       )
       .all(req.tenant),
   ),
 );
-app.post("/v1/keys", accountOnly, (req, res) => {
+app.post("/v1/keys", accountOnly, async (req, res) => {
   const name = req.body?.name?.trim?.();
   if (!name || name.length > 80)
     fail(422, "Enter a key name of 1–80 characters.");
   const secret = "dk_" + token();
   const key = id();
-  transaction(() => {
+  await transaction(async () => {
     if (
-      db
-        .prepare("SELECT COUNT(*) AS n FROM keys WHERE tenant=?")
-        .get(req.tenant).n >= 30
+      (
+        await db
+          .prepare("SELECT COUNT(*) AS n FROM keys WHERE tenant=?")
+          .get(req.tenant)
+      ).n >= 30
     )
       fail(409, "Revoke an existing key before creating another.");
-    db.prepare("INSERT INTO keys VALUES(?,?,?,?,?)").run(
-      key,
-      req.tenant,
-      name,
-      hash(secret),
-      now(),
-    );
+    await db
+      .prepare("INSERT INTO keys VALUES(?,?,?,?,?)")
+      .run(key, req.tenant, name, hash(secret), now());
   });
   res.status(201).json({ id: key, name, secret });
 });
-app.delete("/v1/keys/:id", accountOnly, (req, res) => {
+app.delete("/v1/keys/:id", accountOnly, async (req, res) => {
   if (
-    !db
-      .prepare("DELETE FROM keys WHERE tenant=? AND id=?")
-      .run(req.tenant, req.params.id).changes
+    !(
+      await db
+        .prepare("DELETE FROM keys WHERE tenant=? AND id=?")
+        .run(req.tenant, req.params.id)
+    ).changes
   )
     fail(404, "Key not found.");
   res.sendStatus(204);
 });
 
-function template(req) {
-  const row = db
+async function template(req) {
+  const row = await db
     .prepare(
       "SELECT id,draft,published,updated FROM templates WHERE id=? AND tenant=?",
     )
@@ -293,92 +329,88 @@ function templateDefinition(input) {
     );
   return input;
 }
-app.get("/v1/templates", (req, res) =>
+app.get("/v1/templates", async (req, res) =>
   res.json(
-    db
-      .prepare(
-        "SELECT id,draft,published,updated FROM templates WHERE tenant=? ORDER BY updated DESC",
-      )
-      .all(req.tenant)
-      .map((row) => ({ ...row, draft: JSON.parse(row.draft) })),
+    (
+      await db
+        .prepare(
+          "SELECT id,draft,published,updated FROM templates WHERE tenant=? ORDER BY updated DESC",
+        )
+        .all(req.tenant)
+    ).map((row) => ({ ...row, draft: JSON.parse(row.draft) })),
   ),
 );
-app.post("/v1/templates", (req, res) => {
+app.post("/v1/templates", async (req, res) => {
   const draft = templateDefinition(req.body);
   const templateId = id();
   const updated = now();
-  transaction(() => {
+  await transaction(async () => {
     if (
-      db
-        .prepare("SELECT COUNT(*) AS n FROM templates WHERE tenant=?")
-        .get(req.tenant).n >= 100
+      (
+        await db
+          .prepare("SELECT COUNT(*) AS n FROM templates WHERE tenant=?")
+          .get(req.tenant)
+      ).n >= 100
     )
       fail(409, "This workspace reached its template limit.");
-    db.prepare("INSERT INTO templates VALUES(?,?,?,NULL,?)").run(
-      templateId,
-      req.tenant,
-      JSON.stringify(draft),
-      updated,
-    );
+    await db
+      .prepare("INSERT INTO templates VALUES(?,?,?,NULL,?)")
+      .run(templateId, req.tenant, JSON.stringify(draft), updated);
   });
   res.status(201).json({ id: templateId, draft, published: null, updated });
 });
-app.get("/v1/templates/:id", (req, res) => res.json(template(req)));
-app.put("/v1/templates/:id", (req, res) => {
+app.get("/v1/templates/:id", async (req, res) => res.json(await template(req)));
+app.put("/v1/templates/:id", async (req, res) => {
   const draft = templateDefinition(req.body);
-  const row = transaction(() => {
-    const existing = template(req);
+  const row = await transaction(async () => {
+    const existing = await template(req);
     const updated = Math.max(now(), existing.updated + 1);
     const revision = req.get("if-unmodified-since-version");
     if (revision && revision !== String(existing.updated))
       fail(409, "This draft changed. Reload before saving.");
-    db.prepare(
-      "UPDATE templates SET draft=?,updated=? WHERE id=? AND tenant=?",
-    ).run(JSON.stringify(draft), updated, existing.id, req.tenant);
+    await db
+      .prepare("UPDATE templates SET draft=?,updated=? WHERE id=? AND tenant=?")
+      .run(JSON.stringify(draft), updated, existing.id, req.tenant);
     return { ...existing, draft, updated };
   });
   res.json(row);
 });
-app.post("/v1/templates/:id/publish", (req, res) => {
-  const published = transaction(() => {
-    const row = template(req);
+app.post("/v1/templates/:id/publish", async (req, res) => {
+  const published = await transaction(async () => {
+    const row = await template(req);
     const revision = req.get("if-unmodified-since-version");
     if (revision && revision !== String(row.updated))
       fail(409, "This draft changed. Reload before publishing.");
     const version = (row.published || 0) + 1;
-    db.prepare("INSERT INTO versions VALUES(?,?,?,?)").run(
-      row.id,
-      version,
-      JSON.stringify(row.draft),
-      now(),
-    );
-    db.prepare("UPDATE templates SET published=? WHERE id=? AND tenant=?").run(
-      version,
-      row.id,
-      req.tenant,
-    );
+    await db
+      .prepare("INSERT INTO versions VALUES(?,?,?,?)")
+      .run(row.id, version, JSON.stringify(row.draft), now());
+    await db
+      .prepare("UPDATE templates SET published=? WHERE id=? AND tenant=?")
+      .run(version, row.id, req.tenant);
     return version;
   });
   res.json({ published });
 });
-app.get("/v1/templates/:id/versions", (req, res) => {
-  const row = template(req);
+app.get("/v1/templates/:id/versions", async (req, res) => {
+  const row = await template(req);
   res.json(
-    db
-      .prepare(
-        "SELECT version,definition,created FROM versions WHERE template=? ORDER BY version DESC",
-      )
-      .all(row.id)
-      .map((version) => ({
-        ...version,
-        definition: JSON.parse(version.definition),
-      })),
+    (
+      await db
+        .prepare(
+          "SELECT version,definition,created FROM versions WHERE template=? ORDER BY version DESC",
+        )
+        .all(row.id)
+    ).map((version) => ({
+      ...version,
+      definition: JSON.parse(version.definition),
+    })),
   );
 });
-function job(req) {
-  const row = db
+async function job(req) {
+  const row = await db
     .prepare(
-      "SELECT id,status,error,created,updated,storage,tenant,source,format FROM jobs WHERE tenant=? AND id=?",
+      "SELECT id,status,error,created,updated,storage,tenant,source,format,attempts FROM jobs WHERE tenant=? AND id=?",
     )
     .get(req.tenant, req.params.id);
   if (!row) fail(404, "Document not found.");
@@ -395,22 +427,25 @@ function document(row) {
         : null,
   };
 }
-app.get("/v1/documents", (req, res) => {
+app.get("/v1/documents", async (req, res) => {
   const before = Number(req.query.before || now() + 1);
   if (!Number.isSafeInteger(before) || before <= 0)
     fail(422, "before must be a millisecond timestamp.");
   res.json(
-    db
-      .prepare(
-        "SELECT id,status,error,created,updated,storage,format FROM jobs WHERE tenant=? AND created<? ORDER BY created DESC LIMIT 100",
-      )
-      .all(req.tenant, before)
-      .map(document),
+    (
+      await db
+        .prepare(
+          "SELECT id,status,error,created,updated,storage,format FROM jobs WHERE tenant=? AND created<? ORDER BY created DESC LIMIT 100",
+        )
+        .all(req.tenant, before)
+    ).map(document),
   );
 });
-app.get("/v1/documents/:id", (req, res) => res.json(document(job(req))));
+app.get("/v1/documents/:id", async (req, res) =>
+  res.json(document(await job(req))),
+);
 app.get("/v1/documents/:id/link", async (req, res) => {
-  const row = job(req);
+  const row = await job(req);
   if (row.status !== "completed") fail(409, "Document is not ready.");
   res
     .set("Cache-Control", "no-store")
@@ -419,7 +454,7 @@ app.get("/v1/documents/:id/link", async (req, res) => {
 app.get(
   ["/v1/documents/:id/pdf", "/v1/documents/:id/file"],
   async (req, res) => {
-    const row = job(req);
+    const row = await job(req);
     if (row.status !== "completed")
       fail(409, "This document is " + row.status + ".");
     res.set("Cache-Control", "private, no-store");
@@ -430,7 +465,7 @@ app.get(
       .send(await load(row));
   },
 );
-app.post("/v1/documents", (req, res) => {
+app.post("/v1/documents", async (req, res) => {
   const body = req.body || {};
   const requestKey = req.get("idempotency-key") || null;
   if (requestKey && !/^[A-Za-z0-9._:-]{1,128}$/.test(requestKey))
@@ -445,6 +480,7 @@ app.post("/v1/documents", (req, res) => {
   if (sources.length !== 1)
     fail(422, "Provide exactly one of templateId, html, or url.");
   const input = {
+    fenced: Boolean(process.env.TASK_QUEUE_PATH),
     compress: body.compress === true,
     delivery: body.delivery || "local",
   };
@@ -459,7 +495,8 @@ app.post("/v1/documents", (req, res) => {
     fail(422, "compress must be a boolean.");
   if (!["local", "object"].includes(input.delivery))
     fail(422, "delivery must be local or object.");
-  if (input.delivery === "object") input.destination = destination(req.tenant);
+  if (input.delivery === "object")
+    input.destination = await destination(req.tenant);
   if (
     input.delivery === "object" &&
     !input.destination &&
@@ -489,14 +526,14 @@ app.post("/v1/documents", (req, res) => {
         (!Number.isInteger(body.version) || body.version < 1))
     )
       fail(422, "Enter a template ID and a positive integer version.");
-    const row = db
+    const row = await db
       .prepare("SELECT id,published FROM templates WHERE id=? AND tenant=?")
       .get(body.templateId, req.tenant);
     if (!row) fail(404, "Template not found.");
     const version = body.version || row.published;
     if (!version)
       fail(409, "Publish this template before generating documents.");
-    const record = db
+    const record = await db
       .prepare("SELECT definition FROM versions WHERE template=? AND version=?")
       .get(row.id, version);
     if (!record) fail(404, "Published version not found.");
@@ -520,9 +557,9 @@ app.post("/v1/documents", (req, res) => {
   }
   const created = now();
   const documentId = id();
-  const response = transaction(() => {
+  const response = await transaction(async () => {
     if (requestKey) {
-      const prior = db
+      const prior = await db
         .prepare(
           "SELECT id,status,created,request_hash FROM jobs WHERE tenant=? AND request_key=?",
         )
@@ -533,40 +570,43 @@ app.post("/v1/documents", (req, res) => {
         return { id: prior.id, status: prior.status, created: prior.created };
       }
     }
-    if (usage(req.tenant).used >= quota)
+    if ((await usage(req.tenant)).used >= quota)
       fail(429, "Monthly document quota reached.");
-    db.prepare(
-      "INSERT INTO jobs(id,tenant,source,created,updated,format,request_key,request_hash) VALUES(?,?,?,?,?,?,?,?)",
-    ).run(
-      documentId,
-      req.tenant,
-      JSON.stringify(input),
-      created,
-      created,
-      format,
-      requestKey,
-      fingerprint,
-    );
+    await db
+      .prepare(
+        "INSERT INTO jobs(id,tenant,source,created,updated,format,request_key,request_hash) VALUES(?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        documentId,
+        req.tenant,
+        JSON.stringify(input),
+        created,
+        created,
+        format,
+        requestKey,
+        fingerprint,
+      );
     return { id: documentId, status: "queued", created };
   });
+  if (response.id === documentId) await notify("job", response.id);
   res
     .status(202)
     .location("/v1/documents/" + response.id)
     .json(response);
 });
 
-app.get("/v1/webhook", accountOnly, (req, res) => {
-  const row = db
+app.get("/v1/webhook", accountOnly, async (req, res) => {
+  const row = await db
     .prepare("SELECT url FROM hooks WHERE tenant=?")
     .get(req.tenant);
-  const deliveries = db
+  const deliveries = await db
     .prepare(
       "SELECT d.id,d.job,d.status,d.attempts,d.next FROM deliveries d JOIN jobs j ON j.id=d.job WHERE j.tenant=? ORDER BY j.created DESC LIMIT 20",
     )
     .all(req.tenant);
   res.json({ url: row?.url || null, deliveries });
 });
-app.put("/v1/webhook", accountOnly, (req, res) => {
+app.put("/v1/webhook", accountOnly, async (req, res) => {
   let url;
   try {
     url = validatePublicUrl(req.body?.url, true).href;
@@ -580,22 +620,26 @@ app.put("/v1/webhook", accountOnly, (req, res) => {
   } catch {
     fail(503, "Webhook encryption is not configured.");
   }
-  db.prepare(
-    "INSERT INTO hooks VALUES(?,?,?) ON CONFLICT(tenant) DO UPDATE SET url=excluded.url,secret=excluded.secret",
-  ).run(req.tenant, url, encrypted);
+  await db
+    .prepare(
+      "INSERT INTO hooks VALUES(?,?,?) ON CONFLICT(tenant) DO UPDATE SET url=excluded.url,secret=excluded.secret",
+    )
+    .run(req.tenant, url, encrypted);
   res.json({ url, secret });
 });
-app.delete("/v1/webhook", accountOnly, (req, res) => {
-  transaction(() => {
-    db.prepare("DELETE FROM hooks WHERE tenant=?").run(req.tenant);
-    db.prepare(
-      "UPDATE deliveries SET status='cancelled' WHERE status='pending' AND job IN (SELECT id FROM jobs WHERE tenant=?)",
-    ).run(req.tenant);
+app.delete("/v1/webhook", accountOnly, async (req, res) => {
+  await transaction(async () => {
+    await db.prepare("DELETE FROM hooks WHERE tenant=?").run(req.tenant);
+    await db
+      .prepare(
+        "UPDATE deliveries SET status='cancelled' WHERE status='pending' AND job IN (SELECT id FROM jobs WHERE tenant=?)",
+      )
+      .run(req.tenant);
   });
   res.sendStatus(204);
 });
 
-app.get("/v1/integrations", accountOnly, (req, res) =>
+app.get("/v1/integrations", accountOnly, async (req, res) =>
   res.json({
     ai: Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL),
     billing: Boolean(
@@ -603,7 +647,7 @@ app.get("/v1/integrations", accountOnly, (req, res) =>
         process.env.STRIPE_PRICE_ID &&
         process.env.APP_ORIGIN,
     ),
-    object: Boolean(destination(req.tenant) || process.env.S3_BUCKET),
+    object: Boolean((await destination(req.tenant)) || process.env.S3_BUCKET),
     webhooks: /^[0-9a-f]{64}$/i.test(process.env.WEBHOOK_ENCRYPTION_KEY || ""),
   }),
 );

@@ -1,3 +1,4 @@
+import { cloudFile } from "./cloud/bucket.mjs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -10,17 +11,19 @@ import { root, db, Problem } from "./db.mjs";
 import { seal, unseal } from "./webhooks.mjs";
 import { mediaTypes } from "./output.mjs";
 
-export function destination(tenant) {
-  return db
-    .prepare("SELECT config FROM destinations WHERE tenant=?")
-    .get(tenant)?.config;
+export async function destination(tenant) {
+  return (
+    await db
+      .prepare("SELECT config FROM destinations WHERE tenant=?")
+      .get(tenant)
+  )?.config;
 }
 export function safeConfig(cipher) {
   if (!cipher) return null;
   const { bucket, region, prefix } = JSON.parse(unseal(cipher));
   return { bucket, region, prefix };
 }
-export function configure(tenant, value) {
+export async function configure(tenant, value) {
   const {
     bucket,
     region,
@@ -56,9 +59,11 @@ export function configure(tenant, value) {
   } catch {
     throw new Problem(503, "Configure the workspace encryption key first.");
   }
-  db.prepare(
-    "INSERT INTO destinations VALUES(?,?) ON CONFLICT(tenant) DO UPDATE SET config=excluded.config",
-  ).run(tenant, cipher);
+  await db
+    .prepare(
+      "INSERT INTO destinations VALUES(?,?) ON CONFLICT(tenant) DO UPDATE SET config=excluded.config",
+    )
+    .run(tenant, cipher);
   return safeConfig(cipher);
 }
 function remote(tenant, id, format, cipher) {
@@ -112,6 +117,26 @@ export async function store(tenant, id, bytes, mode, format = "pdf", cipher) {
     }
     return "object";
   }
+  if (process.env.GCS_BUCKET) {
+    try {
+      await cloudFile(tenant + "/" + id + "." + format).save(bytes, {
+        resumable: false,
+        validation: "crc32c",
+        metadata: {
+          contentType: mediaTypes[format],
+          cacheControl: "private, no-store",
+        },
+      });
+    } catch (cause) {
+      const error = new Error("Private document storage unavailable.");
+      error.transient =
+        !cause.code ||
+        Number(cause.code) >= 500 ||
+        [408, 429].includes(Number(cause.code));
+      throw error;
+    }
+    return "gcs";
+  }
   const directory = join(root, "documents", tenant),
     target = join(directory, id + "." + format);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -120,10 +145,20 @@ export async function store(tenant, id, bytes, mode, format = "pdf", cipher) {
   return "local";
 }
 export async function load(row, signed = false) {
+  const artifact = JSON.parse(row.source).fenced
+    ? row.id + "-a" + row.attempts
+    : row.id;
+  if (row.storage === "gcs") {
+    if (signed)
+      throw new Problem(409, "Use the authenticated workspace download.");
+    return (
+      await cloudFile(row.tenant + "/" + artifact + "." + row.format).download()
+    )[0];
+  }
   if (row.storage === "object") {
     const { client, params } = remote(
       row.tenant,
-      row.id,
+      artifact,
       row.format,
       JSON.parse(row.source).destination,
     );
@@ -142,6 +177,6 @@ export async function load(row, signed = false) {
   if (signed)
     throw new Problem(409, "Expiring links require completed S3 delivery.");
   return readFile(
-    join(root, "documents", row.tenant, row.id + "." + row.format),
+    join(root, "documents", row.tenant, artifact + "." + row.format),
   );
 }

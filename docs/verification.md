@@ -38,3 +38,10 @@ python3 scripts/n8n-smoke.py
 For the URL fixture, set FIXTURE_URL to a controlled host on the standard HTTP/HTTPS port that resolves to a public address. The fixture must return HTML containing “Public fixture”. Cloud verification used an isolated internal Docker network with a fixture assigned 93.184.216.4 and no outbound route. The application used its normal resolution and pinning logic. For a build behind a TLS-inspecting proxy, mount the operator’s trusted CA bundle as the BuildKit secret build_ca on each Compose build. TLS verification stays enabled.
 
 The n8n smoke requires the default project service names and a disposable local instance. Its test SMTP sink operates on the Docker network. The Next.js smoke used the route and helper files in examples as documented in the public tutorial. The complete matrix maps the checks to the product requirements in [acceptance.md](acceptance.md).
+
+## London deployment verification, 1 December 2026
+
+* `npm run test:cloud` — 4 passed, 0 failed, 0 skipped with real PostgreSQL 18, a real Chromium process and a local GCS-compatible emulator. The Cloud Tasks SDK transport and credentials are fixtures. Checks include API restart with empty disk, failed handoff/reconciliation, duplicate delivery, OIDC request construction, tenant restrictions, real multipage PDF, OG PNG dimensions, quota, expired lease recovery and offline SQLite import.
+* `npm run lint`, `npm run typecheck`, `APP_ORIGIN=https://web.example.invalid DOCKILN_API_ORIGIN=https://api.example.invalid npm run build:vercel`, `docker compose config --quiet` and Bash syntax checks for both cloud scripts. Vercel configuration passed validation against the official JSON schema.
+* Built the Linux/amd64 `cloud-renderer` image and started its HTTP entry point as a non-root user in a memory-limited local container. Poppler extracted the test document text and Sharp decoded the expected 1200 × 630 WebP.
+* Use the account-side instructions in [cloud-deployment.md](cloud-deployment.md) for managed migrations, deployment and verification. A local artifact or a fixture result does not establish a working public deployment.

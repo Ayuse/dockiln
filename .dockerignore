@@ -8,3 +8,8 @@ docs/screenshots
 fixtures
 test
 .github
+
+.env.*
+!.env.example
+.vercel/
+*.local.yaml

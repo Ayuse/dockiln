@@ -49,3 +49,7 @@ node scripts/contrast.mjs
 Set CAPTURE_DESIGN=1 for the browser test to regenerate the responsive screenshots. For manual development outside Docker, run npm run renderer, npm run worker and npm start in separate terminals with the same DATA_DIR and RENDER_SOCKET, and COOKIE_SECURE=false for local HTTP. Use Compose when handling untrusted documents so the renderer has a separate network namespace and resource limits. For configuration supplied by a .env file outside Compose, use Node’s --env-file option or export the variables in each process.
 
 [Acceptance matrix](docs/acceptance.md) · [Deployment and credentials](docs/deployment.md) · [Design system](docs/design-system.md) · [Screenshots](docs/screenshots/final/) · [Research](docs/research/pdfshift.md) · [Go-to-market plan](docs/go-to-market.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## London cloud deployment
+
+Use the [Vercel, Cloud Run and Neon runbook](docs/cloud-deployment.md) for the stateless deployment, credential boundaries, SQLite import, release probe and account-side commands. Run `npm run test:cloud` on Linux/amd64 with Docker, Chromium, gcc, Node 24 and Poppler to exercise local cloud fixtures.

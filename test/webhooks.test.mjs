@@ -10,27 +10,28 @@ test("encrypted webhook outbox signs stable event payload and retries failed del
   const { seal } = await import("../webhooks.mjs");
   const { deliverOne } = await import("../worker.mjs");
   try {
-    db.prepare("INSERT INTO tenants VALUES(?,?,?,?)").run(
-      "a",
-      "test@example.test",
-      "unused",
-      0,
-    );
-    db.prepare(
-      "INSERT INTO jobs(id,tenant,source,created,updated) VALUES(?,?,?,?,?)",
-    ).run("j", "a", "{}", 0, 0);
+    await db
+      .prepare("INSERT INTO tenants VALUES(?,?,?,?)")
+      .run("a", "test@example.test", "unused", 0);
+    await db
+      .prepare(
+        "INSERT INTO jobs(id,tenant,source,created,updated) VALUES(?,?,?,?,?)",
+      )
+      .run("j", "a", "{}", 0, 0);
     const encrypted = seal("receiver-secret");
     assert.ok(!encrypted.includes("receiver-secret"));
-    db.prepare(
-      "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
-    ).run(
-      "event",
-      "j",
-      "https://example.test/",
-      encrypted,
-      '{"id":"event"}',
-      0,
-    );
+    await db
+      .prepare(
+        "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
+      )
+      .run(
+        "event",
+        "j",
+        "https://example.test/",
+        encrypted,
+        '{"id":"event"}',
+        0,
+      );
     let attempts = 0;
     const receive = async (url, options) => {
       assert.equal(url, "https://example.test/");
@@ -47,13 +48,15 @@ test("encrypted webhook outbox signs stable event payload and retries failed del
     };
     await deliverOne(receive);
     assert.equal(await deliverOne(receive), false);
-    db.prepare("UPDATE deliveries SET next=0").run();
+    await db.prepare("UPDATE deliveries SET next=0").run();
     await deliverOne(receive);
-    const row = db.prepare("SELECT status,attempts FROM deliveries").get();
+    const row = await db
+      .prepare("SELECT status,attempts FROM deliveries")
+      .get();
     assert.equal(row.status, "delivered");
     assert.equal(row.attempts, 2);
   } finally {
-    db.close();
+    await db.close();
     await rm(process.env.DATA_DIR, { recursive: true, force: true });
   }
 });

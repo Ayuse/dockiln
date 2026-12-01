@@ -1,3 +1,4 @@
+import { notify } from "./cloud/tasks.mjs";
 import { db, transaction, now, id } from "./db.mjs";
 import { render } from "./render-client.mjs";
 import { publicRequest } from "./outbound.mjs";
@@ -33,26 +34,33 @@ async function compress(pdf) {
     await rm(directory, { recursive: true, force: true });
   }
 }
-function claim() {
-  return transaction(() => {
-    const job = db
+async function claim(key) {
+  return await transaction(async () => {
+    const job = await db
       .prepare(
-        "SELECT * FROM jobs WHERE (status='queued' AND updated<=?) OR (status='running' AND updated<?) ORDER BY created LIMIT 1",
+        "SELECT * FROM jobs WHERE ((status='queued' AND updated<=?) OR (status='running' AND updated<?)) " +
+          (key ? "AND id=? " : "") +
+          "ORDER BY created LIMIT 1",
       )
-      .get(now(), now() - 90000);
+      .get(now(), now() - 90000, ...(key ? [key] : []));
     if (!job) return null;
-    db.prepare(
-      "UPDATE jobs SET status='running', attempts=attempts+1, updated=? WHERE id=?",
-    ).run(now(), job.id);
+    await db
+      .prepare(
+        "UPDATE jobs SET status='running', attempts=attempts+1, updated=? WHERE id=?",
+      )
+      .run(now(), job.id);
     return job;
   });
 }
-function finish(job, status, error, storage) {
-  transaction(() => {
-    db.prepare(
-      "UPDATE jobs SET status=?,error=?,storage=?,updated=? WHERE id=?",
-    ).run(status, error, storage, now(), job.id);
-    const hook = db
+async function finish(job, status, error, storage) {
+  const eventId = await transaction(async () => {
+    const updated = await db
+      .prepare(
+        "UPDATE jobs SET status=?,error=?,storage=?,updated=? WHERE id=? AND status='running' AND attempts=?",
+      )
+      .run(status, error, storage, now(), job.id, job.attempts + 1);
+    if (!updated.changes) return;
+    const hook = await db
       .prepare("SELECT url,secret FROM hooks WHERE tenant=?")
       .get(job.tenant);
     if (!hook) return;
@@ -72,10 +80,14 @@ function finish(job, status, error, storage) {
             : null,
       },
     });
-    db.prepare(
-      "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
-    ).run(event, job.id, hook.url, hook.secret, payload, now());
+    await db
+      .prepare(
+        "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
+      )
+      .run(event, job.id, hook.url, hook.secret, payload, now());
+    return event;
   });
+  if (eventId) await notify("delivery", eventId);
 }
 async function processJob(job) {
   try {
@@ -93,40 +105,44 @@ async function processJob(job) {
     if (input.compress) pdf = await compress(pdf);
     const storage = await store(
       job.tenant,
-      job.id,
+      input.fenced ? job.id + "-a" + (job.attempts + 1) : job.id,
       pdf,
       input.delivery,
       job.format,
       input.destination,
     );
-    finish(job, "completed", null, storage);
+    await finish(job, "completed", null, storage);
   } catch (error) {
     if (error.transient && job.attempts < 2) {
-      db.prepare("UPDATE jobs SET status='queued',updated=? WHERE id=?").run(
-        now() + 1000 * (job.attempts + 1),
-        job.id,
-      );
+      await db
+        .prepare(
+          "UPDATE jobs SET status='queued',updated=? WHERE id=? AND status='running' AND attempts=?",
+        )
+        .run(now() + 1000 * (job.attempts + 1), job.id, job.attempts + 1);
       return;
     }
     const message =
       error.code === "ENOENT"
         ? "A required rendering or compression service is unavailable."
         : error.message;
-    finish(job, "failed", message.slice(0, 350), null);
+    await finish(job, "failed", message.slice(0, 350), null);
   }
 }
-export async function deliverOne(send = publicRequest) {
-  const row = transaction(() => {
-    const event = db
+export async function deliverOne(send = publicRequest, key) {
+  const row = await transaction(async () => {
+    const event = await db
       .prepare(
-        "SELECT * FROM deliveries WHERE status='pending' AND next<=? ORDER BY next LIMIT 1",
+        "SELECT * FROM deliveries WHERE status='pending' AND next<=? " +
+          (key ? "AND id=? " : "") +
+          "ORDER BY next LIMIT 1",
       )
-      .get(now());
-    if (event)
-      db.prepare("UPDATE deliveries SET next=? WHERE id=?").run(
-        now() + 30000,
-        event.id,
-      );
+      .get(now(), ...(key ? [key] : []));
+    if (event) {
+      event.lease = now() + 30000;
+      await db
+        .prepare("UPDATE deliveries SET next=? WHERE id=?")
+        .run(event.lease, event.id);
+    }
     return event;
   });
   if (!row) return false;
@@ -146,14 +162,43 @@ export async function deliverOne(send = publicRequest) {
     delivered = result.status >= 200 && result.status < 300;
   } catch {}
   const delay = [5000, 30000, 120000, 600000][row.attempts];
-  db.prepare(
-    "UPDATE deliveries SET status=?,attempts=attempts+1,next=? WHERE id=?",
-  ).run(
-    delivered ? "delivered" : delay ? "pending" : "failed",
-    now() + (delay || 0),
-    row.id,
-  );
+  await db
+    .prepare(
+      "UPDATE deliveries SET status=?,attempts=attempts+1,next=? WHERE id=? AND next=? AND status='pending'",
+    )
+    .run(
+      delivered ? "delivered" : delay ? "pending" : "failed",
+      now() + (delay || 0),
+      row.id,
+      row.lease,
+    );
+  if (!delivered && delay) await notify("delivery", row.id, now() + delay);
   return true;
+}
+export async function handleJob(key) {
+  const job = await claim(key);
+  if (job) await processJob(job);
+  const row = await db.prepare("SELECT status FROM jobs WHERE id=?").get(key);
+  return !row || ["failed", "completed"].includes(row.status);
+}
+export async function reconcile(send) {
+  const due = await db
+    .prepare(
+      "SELECT id FROM jobs WHERE (status='queued' AND updated<=?) OR (status='running' AND updated<?) ORDER BY updated LIMIT 100",
+    )
+    .all(now(), now() - 90000);
+  const pending = await db
+    .prepare(
+      "SELECT id FROM deliveries WHERE status='pending' AND next<=? ORDER BY next LIMIT 100",
+    )
+    .all(now());
+  for (const [kind, rows] of [
+    ["job", due],
+    ["delivery", pending],
+  ]) {
+    for (let i = 0; i < rows.length; i += 10)
+      await Promise.all(rows.slice(i, i + 10).map((row) => send(kind, row.id)));
+  }
 }
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   let stopping = false;
@@ -163,7 +208,7 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
     });
   while (!stopping) {
     try {
-      const job = claim();
+      const job = await claim();
       if (job) await processJob(job);
       const sent = await deliverOne();
       if (!job && !sent) await wait(350);
