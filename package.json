@@ -47,6 +47,8 @@
     "ipaddr.js": "^2.5.0",
     "lucide-react": "^1.84.0",
     "marked": "^18.4.0",
+    "parse5": "8.0.0",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "puppeteer-core": "^25.19.0",

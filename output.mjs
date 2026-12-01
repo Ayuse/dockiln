@@ -29,6 +29,7 @@ export function controls(input = {}) {
   const [width, height] = sizes[input.preset] || [1280, 800];
   const c = {
     media: "print",
+    quality: 88, transparent: false,
     width,
     height,
     fullPage: false,
@@ -40,6 +41,7 @@ export function controls(input = {}) {
     ...input,
   };
   for (const [n, min, max] of [
+    ["quality", 1, 100],
     ["width", 160, 2400],
     ["height", 100, 2400],
     ["timeoutMs", 100, 5000],
@@ -49,7 +51,7 @@ export function controls(input = {}) {
   }
   if (
     !["print", "screen"].includes(c.media) ||
-    ["fullPage", "waitFonts", "waitImages"].some(
+    ["fullPage", "waitFonts", "waitImages", "transparent"].some(
       (k) => typeof c[k] !== "boolean",
     ) ||
     typeof c.selector !== "string" ||

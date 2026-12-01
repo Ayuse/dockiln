@@ -21,6 +21,8 @@ import { presets, pageValid, definitionValid, typst } from "./templates.mjs";
 import { validatePublicUrl } from "./outbound.mjs";
 import { controls, mediaTypes } from "./output.mjs";
 import { load, configure, destination, safeConfig } from "./storage.mjs";
+import { printOptions } from "./print-options.mjs";
+import { validateProcessing } from "./pdf-processing.mjs";
 import { seal } from "./webhooks.mjs";
 
 const app = express();
@@ -486,8 +488,24 @@ app.post("/v1/documents", async (req, res) => {
   };
   try {
     input.controls = controls(body.controls);
+    if ((body.controls?.quality !== undefined && !["jpeg","webp"].includes(format)) || (input.controls.transparent && !["png","webp"].includes(format))) throw Error("Quality requires JPEG/WebP and transparency requires PNG/WebP.");
+    if (body.print !== undefined) {
+      if (format !== "pdf") throw Error("Print options require PDF output.");
+      printOptions(body.print);
+      input.print = body.print;
+    }
+    if (body.processing !== undefined) {
+      if (format !== "pdf") throw Error("PDF processing requires PDF output.");
+      validateProcessing(body.processing);
+      const { protection, ...processing } = body.processing;
+      input.processing = processing;
+      if (protection) {
+        try { input.protection = seal(JSON.stringify(protection)); }
+        catch { throw new Problem(503, "Configure the workspace encryption key first."); }
+      }
+    }
   } catch (error) {
-    fail(422, error.message);
+    fail(error.status || 422, error.message);
   }
   if (input.compress && format !== "pdf")
     fail(422, "PDF compression requires PDF output.");
@@ -548,6 +566,7 @@ app.post("/v1/documents", async (req, res) => {
   input.page = { ...(input.definition?.page || basePage), ...body.page };
   if ((body.page !== undefined && !plain(body.page)) || !pageValid(input.page))
     fail(422, "Check paper format, margins, orientation, header, and footer.");
+  if (input.definition && input.print) fail(422,"Chromium print controls require HTML input.");
   if (input.definition) {
     try {
       typst(input.definition, input.data, input.page);

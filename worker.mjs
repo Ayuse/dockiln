@@ -4,36 +4,8 @@ import { render } from "./render-client.mjs";
 import { publicRequest } from "./outbound.mjs";
 import { store } from "./storage.mjs";
 import { unseal, sign } from "./webhooks.mjs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { processPdf } from "./pdf-processing.mjs";
 import { setTimeout as wait } from "node:timers/promises";
-
-async function compress(pdf) {
-  const directory = await mkdtemp(join(tmpdir(), "dockiln-"));
-  try {
-    const original = join(directory, "original.pdf");
-    const output = join(directory, "compressed.pdf");
-    await writeFile(original, pdf, { mode: 0o600 });
-    await promisify(execFile)(
-      "qpdf",
-      [
-        "--object-streams=generate",
-        "--recompress-flate",
-        "--compression-level=9",
-        original,
-        output,
-      ],
-      { timeout: 5000 },
-    );
-    const result = await readFile(output);
-    return result.length < pdf.length ? result : pdf;
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
 async function claim(key) {
   return await transaction(async () => {
     const job = await db
@@ -101,8 +73,10 @@ async function processJob(job) {
       html: input.html,
       format: job.format,
       controls: input.controls,
+      print: input.print,
+      processing: input.processing,
     });
-    if (input.compress) pdf = await compress(pdf);
+    if (input.compress || input.protection) pdf = await processPdf(pdf, input.protection ? { protection: JSON.parse(unseal(input.protection)) } : {}, input.compress);
     const storage = await store(
       job.tenant,
       input.fenced ? job.id + "-a" + (job.attempts + 1) : job.id,

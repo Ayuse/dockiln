@@ -1,3 +1,5 @@
+import { processPdf } from "./pdf-processing.mjs";
+import { printOptions } from "./print-options.mjs";
 import { cardHtml, controls } from "./output.mjs";
 import puppeteer from "puppeteer-core";
 import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
@@ -54,6 +56,7 @@ try {
     const { definition, data, page } = input;
     const format = input.format || "pdf";
     const options = controls(input.controls);
+    const print = printOptions(input.print);
     const html =
       definition && format !== "pdf" ? cardHtml(definition, data) : input.html;
     if (!pageValid(page)) throw Error("Invalid page settings");
@@ -162,25 +165,28 @@ try {
         pdf = await tab.screenshot({
           type: format,
           fullPage: options.fullPage,
-          ...(format === "png" ? {} : { quality: 88 }),
+          omitBackground: options.transparent,
+          ...(format === "png" ? {} : { quality: options.quality }),
         });
       } else
         pdf = await tab.pdf({
-          format: chromiumFormats[page.format],
+          ...(print.width ? {} : {format: chromiumFormats[page.format]}),
           landscape: page.landscape,
           printBackground: true,
-          margin: Object.fromEntries(
+          ...print,
+          margin: { ...Object.fromEntries(
             ["top", "bottom", "left", "right"].map((side) => [
               side,
               page.margin + "mm",
             ]),
-          ),
-          displayHeaderFooter: Boolean(page.header || page.footer),
-          headerTemplate: block(page.header),
-          footerTemplate: block(page.footer),
+          ), ...print.margin },
+          displayHeaderFooter: Boolean(page.header || page.footer || print.headerTemplate || print.footerTemplate),
+          headerTemplate: print.headerTemplate ?? block(page.header),
+          footerTemplate: print.footerTemplate ?? block(page.footer),
           timeout: 6000,
         });
     }
+    if (input.processing && format === "pdf") pdf = await processPdf(pdf, input.processing);
     if (!pdf?.length || pdf.length > 16 * 1024 * 1024)
       throw Error("Invalid output");
 
