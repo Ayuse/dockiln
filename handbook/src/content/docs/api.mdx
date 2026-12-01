@@ -1,0 +1,43 @@
+---
+title: API reference
+description: Look up the REST endpoints, retry rules and responses used by DocKiln clients.
+---
+import EndpointList from '../../components/EndpointList.astro';
+
+The paths below come directly from the repository's [OpenAPI specification](/openapi.json). Use the origin of your DocKiln instance. Client requests and errors use JSON. File downloads return binary content.
+
+## Documents and usage
+
+<EndpointList prefixes={['/v1/documents','/v1/usage']} />
+
+History returns up to 100 jobs, newest first. To request older records, pass a Unix millisecond timestamp as the `before` query parameter. The quota counts accepted jobs for the workspace in the current UTC calendar month. Read `GET /v1/usage` for this instance's limit and reset time.
+
+## Retry a submission
+
+Send an `Idempotency-Key` header with a stable value for each logical generation. Use 1–128 letters, numbers, periods, underscores, colons or hyphens. Retry with the same workspace key scope and identical JSON payload, preserving property order. A duplicate returns the existing job ID without consuming another document unit. Reusing the key with a different payload returns **409**.
+
+## Templates
+
+<EndpointList prefixes={['/v1/library','/v1/templates']} />
+
+Starter layouts are public. Workspace templates and immutable versions require authentication.
+
+## Workspace and settings
+
+<EndpointList prefixes={['/v1/auth','/v1/account','/v1/keys','/v1/storage','/v1/webhook','/v1/integrations','/v1/preview-image','/v1/billing','/v1/ai']} />
+
+Managing keys, webhook and bucket settings requires a [signed-in account session](/docs/authentication/). AI generation and test checkout additionally require operator-configured provider credentials.
+
+## Common errors
+
+| Status | What to do |
+| --- | --- |
+| 400 / 413 | Correct malformed JSON or reduce the request size. |
+| 401 / 403 | Verify the credential. Use a signed-in session for account settings. |
+| 404 | Check the ID and confirm the resource belongs to this workspace. |
+| 409 | Check publication state, stale draft revision, job readiness or idempotency conflict. |
+| 422 | Read the JSON `error` message and correct the supplied fields. |
+| 429 | For a per-minute rate limit, wait for `Retry-After`. For monthly quota exhaustion, inspect `/v1/usage` and its reset time. |
+| 503 | Check operator configuration or service availability before retrying. |
+
+A **202** response confirms admission. Use the job's terminal status to determine whether rendering and delivery succeeded.

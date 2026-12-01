@@ -1,0 +1,13 @@
+.env*
+data/
+node_modules/
+dist/
+docs/screenshots/
+.git/
+.vercel/
+test/
+fixtures/
+handbook/node_modules/
+handbook/.astro/
+
+gha-creds-*.json

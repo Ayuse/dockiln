@@ -1,0 +1,79 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/gateway.js": {
+      "maxDuration": 60
+    }
+  },
+  "routes": [
+    {
+      "src": "/docs(?:/.*)?",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "continue": true
+    },
+    {
+      "src": "/docs/?",
+      "dest": "/docs/index.html"
+    },
+    {
+      "src": "/docs/([a-z0-9-]+)/?",
+      "dest": "/docs/$1/index.html",
+      "check": true
+    },
+    {
+      "src": "/assets/preview\\.worker-(.*)\\.js",
+      "headers": {
+        "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self'"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(?:login|register|legacy-login|forgot-password|reset-password|verify-email|auth/callback)",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex"
+      },
+      "dest": "/app.html"
+    },
+    {
+      "src": "/((?:app|design-system))",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "dest": "/$1.html"
+    },
+    {
+      "src": "/(?:index\\.html)?",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "dest": "/index.html"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/api/gateway?__dk_path=$1"
+    }
+  ],
+  "regions": [
+    "lhr1"
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  }
+}

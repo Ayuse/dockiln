@@ -1,0 +1,20 @@
+/* The art is outlined. Keep the SVG proportions on every surface. */
+.dk-lockup {
+  display: inline-block;
+  flex: none;
+  width: 116px;
+  aspect-ratio: 1010 / 240;
+  background: url("/brand/logo-dark.svg") left center / contain no-repeat;
+}
+[data-theme="light"] .dk-lockup, .mk-cover .dk-lockup {
+  background-image: url("/brand/logo-light.svg");
+}
+.auth-story .dk-lockup { background-image: url("/brand/logo-dark.svg"); }
+.brand, .brand-link { display:inline-flex; align-items:center; min-height:44px; }
+@media (max-width: 490px) {
+  .brand .dk-lockup, .brand-link .dk-lockup, .dk-brand .dk-lockup {
+    width: 32px;
+    aspect-ratio: 1;
+    background-image: url("/brand/icon.svg");
+  }
+}

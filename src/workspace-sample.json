@@ -1,0 +1,37 @@
+{
+  "title": "Studio invoice",
+  "slug": "studio-invoice",
+  "format": "A4",
+  "versions": [
+    {
+      "version": 2,
+      "footer": "Balance due · {{total}}"
+    },
+    {
+      "version": 1,
+      "footer": "Total due · {{total}}"
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "route": "/v1/templates",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "route": "/v1/templates/:id/publish",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "route": "/v1/documents",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "route": "/v1/documents/:id",
+      "status": 200
+    }
+  ]
+}

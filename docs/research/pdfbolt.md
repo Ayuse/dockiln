@@ -1,0 +1,5 @@
+# PDFBolt reference · December 1, 2026
+
+The public site and docs describe three source modes (HTML, URL and published template/data), page parameters, structured template workflows, asynchronous conversion, signed webhooks, optional S3 delivery, AI template drafting and MCP access. Its template API distinguishes editing drafts from generating against published versions. These capabilities shaped DocKiln’s acceptance checklist. DocKiln’s schema, workspace, examples, implementation and product copy were written for this repository. Use the acceptance matrix for verified behavior and limits.
+
+[Homepage](https://pdfbolt.com/) · [API reference](https://pdfbolt.com/docs/api-reference) · [Template API](https://pdfbolt.com/docs/api-endpoints/template-api) · [Templates](https://pdfbolt.com/docs/pdf-templates) · [Parameters](https://pdfbolt.com/docs/parameters) · [Asynchronous delivery](https://pdfbolt.com/docs/api-endpoints/async) · [AI generation](https://pdfbolt.com/docs/ai-pdf-template-generation) · [MCP](https://pdfbolt.com/docs/pdf-mcp-server)

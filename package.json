@@ -1,0 +1,77 @@
+{
+  "name": "dockiln",
+  "version": "1.0.0",
+  "description": "DocKiln — document generation, reusable templates, and PDF APIs.",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.mjs",
+    "worker": "node worker.mjs",
+    "renderer": "node renderer.mjs",
+    "build": "tsc && vite build && npm run build:docs",
+    "migrate": "node db.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "mcp": "node mcp.mjs",
+    "build:vercel": "npm run build && node scripts/build-vercel.mjs",
+    "test:cloud": "bash scripts/cloud-fixtures.sh",
+    "build:docs": "ASTRO_TELEMETRY_DISABLED=1 astro build --root handbook && node handbook/prepare-static.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ayuse/dockiln.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Ayuse/dockiln/issues"
+  },
+  "homepage": "https://github.com/Ayuse/dockiln#readme",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@google-cloud/storage": "^9.0.0",
+    "@google-cloud/tasks": "^7.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
+    "@myriaddreamin/typst.ts": "^0.7.0",
+    "@neon/auth": "0.8.2",
+    "express": "^5.3.0",
+    "google-auth-library": "^11.3.4",
+    "helmet": "^8.3.0",
+    "ipaddr.js": "^2.5.0",
+    "lucide-react": "^1.84.0",
+    "marked": "^18.4.0",
+    "parse5": "8.0.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
+    "puppeteer-core": "^25.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.4.13",
+    "better-auth": "1.7.29",
+    "cookie": "^2.0.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "s3rver": "^3.7.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0"
+  }
+}

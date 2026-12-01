@@ -1,1 +1,16 @@
+node_modules/
+dist/
+data/
+.env
+*.sock
+test-results/
+
+.vercel/
+
+.env.*
+!.env.example
+.vercel/
+*.local.yaml
+handbook/.astro/
+
 gha-creds-*.json

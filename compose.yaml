@@ -1,0 +1,52 @@
+x-common: &common
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=192m"]
+x-data: &data
+  ENABLE_DYNAMIC_RENDERING: ${ENABLE_DYNAMIC_RENDERING:-false}
+  WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+services:
+  web:
+    <<: *common
+    build: {context: ., target: base}
+    ports: ["127.0.0.1:${DOCKILN_PORT:-3000}:3000"]
+    volumes: ["data:/var/lib/dockiln","ipc:/run/dockiln:ro"]
+    environment:
+      <<: *data
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      MONTHLY_QUOTA: ${MONTHLY_QUOTA:-100}
+      REQUESTS_PER_MINUTE: ${REQUESTS_PER_MINUTE:-60}
+      NEON_AUTH_BASE_URL: ${NEON_AUTH_BASE_URL:-}
+      NEON_AUTH_COOKIE_SECRET: ${NEON_AUTH_COOKIE_SECRET:-}
+      NEON_AUTH_PROVIDERS: ${NEON_AUTH_PROVIDERS:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+  worker:
+    <<: *common
+    build: {context: ., target: worker}
+    volumes: ["data:/var/lib/dockiln","ipc:/run/dockiln"]
+    environment: *data
+    depends_on: [renderer]
+  renderer:
+    <<: *common
+    build: {context: ., target: renderer}
+    network_mode: none
+    volumes: ["ipc:/run/dockiln"]
+    mem_limit: 768m
+    cpus: 1.5
+    pids_limit: 128
+    environment: {ENABLE_DYNAMIC_RENDERING: "${ENABLE_DYNAMIC_RENDERING:-false}", HOME: /tmp, XDG_CACHE_HOME: /tmp/cache, RAYON_NUM_THREADS: "2"}
+volumes:
+  data: {}
+  ipc: {}

@@ -1,0 +1,9 @@
+---
+import spec from "../../../docs/openapi.json";
+const {prefixes}=Astro.props;
+const operations=Object.entries(spec.paths).filter(([path])=>prefixes.some((prefix:string)=>path===prefix || path.startsWith(prefix+"/")))
+  .flatMap(([path,methods])=>Object.entries(methods).map(([method,op])=>({path,method,summary:op.summary})));
+---
+<dl class="endpoints">
+{operations.map(({path,method,summary})=><div><dt><span class="verb">{method.toUpperCase()}</span><code>{path}</code></dt><dd>{summary}</dd></div>)}
+</dl>
