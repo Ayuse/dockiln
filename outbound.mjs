@@ -42,9 +42,14 @@ export function publicAddress(address) {
 }
 
 export async function publicRequest(input, options = {}, resolveHost = lookup) {
-  const signal = AbortSignal.timeout(7500);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, AbortSignal.timeout(7500)])
+    : AbortSignal.timeout(7500);
   let url = validatePublicUrl(input, options.httpsOnly);
+  let credentials =
+    !options.credentialOrigin || options.credentialOrigin === url.origin;
   for (let step = 0; step < 4; step++) {
+    signal.throwIfAborted();
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const addresses = await Promise.race([
       resolveHost(host, { all: true }),
@@ -79,23 +84,31 @@ export async function publicRequest(input, options = {}, resolveHost = lookup) {
           headers: {
             "user-agent": "DocKiln/1.0",
             accept: "text/html, application/xhtml+xml",
-            ...options.headers,
+            ...(credentials ? options.headers : {}),
           },
         },
         (response) => {
           const status = response.statusCode;
-          if (options.body || status !== 200) {
+          if (
+            options.body ||
+            (status !== 200 && !(options.allowHttpErrors && status >= 400))
+          ) {
             response.destroy();
             resolve({ status, location: response.headers.location });
             return;
           }
-          if (
-            !/^\s*(text\/html|application\/xhtml\+xml)(;|\s|$)/i.test(
-              response.headers["content-type"] || "",
-            )
-          ) {
+          const type = String(response.headers["content-type"] || "")
+            .split(";")[0]
+            .toLowerCase()
+            .trim();
+          const supported = options.asset
+            ? /^(?:text\/(?:css|javascript|plain)|application\/(?:javascript|json|x-javascript|font-woff)|font\/(?:woff2?|ttf|otf)|image\/(?:png|jpeg|webp|gif|svg\+xml))$/.test(
+                type,
+              )
+            : ["text/html", "application/xhtml+xml"].includes(type);
+          if (!supported) {
             response.destroy();
-            reject(new Error("The URL must return an HTML page."));
+            reject(Error("Unsupported public resource content type."));
             return;
           }
           const chunks = [];
@@ -108,19 +121,27 @@ export async function publicRequest(input, options = {}, resolveHost = lookup) {
             else chunks.push(chunk);
           });
           response.on("end", () =>
-            resolve({ status, html: Buffer.concat(chunks).toString("utf8") }),
+            resolve({
+              status,
+              url: url.href,
+              ...(options.asset
+                ? { type, bytes: Buffer.concat(chunks) }
+                : { html: Buffer.concat(chunks).toString("utf8") }),
+            }),
           );
         },
       );
       request.on("error", reject);
       request.end(options.body);
     });
-    if (options.body || result.status === 200) return result;
+    if (options.body || result.status === 200 || result.html !== undefined)
+      return result;
     if (![301, 302, 303, 307, 308].includes(result.status) || !result.location)
       throw new Error("The public page returned HTTP " + result.status + ".");
     const next = validatePublicUrl(new URL(result.location, url).href);
     if (url.protocol === "https:" && next.protocol !== "https:")
       throw new Error("HTTPS redirects must stay on HTTPS.");
+    if (next.origin !== url.origin) credentials = false;
     url = next;
   }
   throw new Error("The public page returned too many redirects.");

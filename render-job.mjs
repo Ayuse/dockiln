@@ -1,4 +1,4 @@
-import { processPdf } from "./pdf-processing.mjs";
+import { suppressEarlyBands, processPdf } from "./pdf-processing.mjs";
 import { printOptions } from "./print-options.mjs";
 import { cardHtml, controls } from "./output.mjs";
 import puppeteer from "puppeteer-core";
@@ -87,11 +87,24 @@ try {
       });
       deadline = setTimeout(() => browser.process()?.kill("SIGKILL"), 9000);
       const tab = await browser.newPage();
-      await tab.setViewport({ width: options.width, height: options.height });
+      await tab.setViewport({
+        width: print.height === "auto" ? Math.ceil(print.width) : options.width,
+        height: print.height === "auto" ? 1 : options.height,
+        deviceScaleFactor: options.pixelRatio,
+      });
       await tab.emulateMediaType(options.media);
-      await tab.setJavaScriptEnabled(false);
+      await tab.setJavaScriptEnabled(options.javascript);
+      await tab.setBypassServiceWorker(true);
       await tab.setRequestInterception(true);
-      const origin = "https://document.invalid/";
+      const docUrl = new URL(input.base || "https://document.invalid/");
+      docUrl.hash = "";
+      const origin = docUrl.href;
+      const assets = new Map(
+        (input.assets || []).flatMap((a) => [
+          [a.url, a],
+          [a.finalUrl, a],
+        ]),
+      );
       let main = true;
       tab.on("request", (request) => {
         const allowed =
@@ -100,6 +113,10 @@ try {
           request.frame() === tab.mainFrame() &&
           request.url() === origin;
         if (allowed) main = false;
+        const asset =
+          !request.isNavigationRequest() &&
+          request.method() === "GET" &&
+          assets.get(request.url());
         (allowed
           ? request.respond({
               status: 200,
@@ -107,14 +124,52 @@ try {
               body: html,
               headers: {
                 "content-security-policy":
-                  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox",
+                  "default-src 'none'; style-src 'unsafe-inline' https:; img-src data: https:; font-src data: https:; connect-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; worker-src 'none'; " +
+                  (options.javascript
+                    ? "sandbox allow-scripts; script-src 'unsafe-inline' https:"
+                    : "sandbox"),
               },
             })
-          : request.abort()
+          : asset && request.url() !== asset.finalUrl
+            ? request.respond({
+                status: 302,
+                headers: {
+                  location: asset.finalUrl,
+                  "access-control-allow-origin": "*",
+                },
+              })
+            : asset
+              ? request.respond({
+                  status: 200,
+                  contentType: asset.type,
+                  headers: {
+                    "access-control-allow-origin": "*",
+                    "x-content-type-options": "nosniff",
+                  },
+                  body: Buffer.from(asset.body, "base64"),
+                })
+              : request.abort()
         ).catch(() => {});
       });
       await tab.goto(origin, { waitUntil: "load", timeout: 5000 });
       if (options.css) await tab.addStyleTag({ content: options.css });
+      if (options.script) await tab.addScriptTag({ content: options.script });
+      if (options.lazyImages)
+        await tab.evaluate(() => {
+          for (const img of document.images) img.loading = "eager";
+        });
+      if (options.predicate)
+        await tab.waitForFunction(options.predicate, {
+          timeout: options.timeoutMs,
+        });
+      if (options.idleMs)
+        await tab.waitForNetworkIdle({
+          idleTime: options.idleMs,
+          concurrency: options.ignoreLongPolling ? 2 : 0,
+          timeout: options.timeoutMs,
+        });
+      if (options.delayMs)
+        await new Promise((done) => setTimeout(done, options.delayMs));
       if (options.selector)
         await tab.waitForSelector(options.selector, {
           timeout: options.timeoutMs,
@@ -158,35 +213,121 @@ try {
           if (
             dimensions[0] > 3000 ||
             dimensions[1] > 6000 ||
-            dimensions[0] * dimensions[1] > 8000000
+            dimensions[0] * dimensions[1] * options.pixelRatio ** 2 > 8000000
           )
             throw Error("Full page exceeds image bounds.");
         }
+        let clip = options.clip;
+        if (options.captureSelector) {
+          const element = await tab.waitForSelector(options.captureSelector, {
+            timeout: options.timeoutMs,
+          });
+          clip = await element.boundingBox();
+          if (!clip) throw Error("Capture element is not visible.");
+        }
+        if (
+          clip &&
+          (clip.width <= 0 ||
+            clip.height <= 0 ||
+            clip.width * clip.height * options.pixelRatio ** 2 > 8000000 ||
+            clip.width > 3000 ||
+            clip.height > 6000)
+        )
+          throw Error("Image capture exceeds bounds.");
         pdf = await tab.screenshot({
+          ...(clip ? { clip } : {}),
           type: format,
           fullPage: options.fullPage,
           omitBackground: options.transparent,
           ...(format === "png" ? {} : { quality: options.quality }),
         });
-      } else
-        pdf = await tab.pdf({
-          ...(print.width ? {} : {format: chromiumFormats[page.format]}),
+      } else {
+        if (print.height === "auto") {
+          const actual = await tab.evaluate(() =>
+            Math.max(
+              document.body.scrollHeight,
+              document.body.getBoundingClientRect().height,
+            ),
+          );
+          const top = print.margin?.top ?? (page.margin * 96) / 25.4,
+            bottom = print.margin?.bottom ?? (page.margin * 96) / 25.4;
+          print.height = Math.max(48, Math.ceil(actual + top + bottom));
+          if (print.height > 5000)
+            throw Error("Automatic page height exceeds 5000 pixels.");
+        }
+        const settings = {
+          ...(print.width ? {} : { format: chromiumFormats[page.format] }),
           landscape: page.landscape,
           printBackground: true,
           ...print,
-          margin: { ...Object.fromEntries(
-            ["top", "bottom", "left", "right"].map((side) => [
-              side,
-              page.margin + "mm",
-            ]),
-          ), ...print.margin },
-          displayHeaderFooter: Boolean(page.header || page.footer || print.headerTemplate || print.footerTemplate),
+          margin: {
+            ...Object.fromEntries(
+              ["top", "bottom", "left", "right"].map((side) => [
+                side,
+                page.margin + "mm",
+              ]),
+            ),
+            ...print.margin,
+          },
+          displayHeaderFooter: Boolean(
+            page.header ||
+              page.footer ||
+              print.headerTemplate ||
+              print.footerTemplate,
+          ),
           headerTemplate: print.headerTemplate ?? block(page.header),
           footerTemplate: print.footerTemplate ?? block(page.footer),
           timeout: 6000,
-        });
+        };
+        pdf = await tab.pdf(settings);
+        if ((input.print?.startAt ?? 1) > 1 && settings.displayHeaderFooter) {
+          const plain = await tab.pdf({
+            ...settings,
+            displayHeaderFooter: false,
+            headerTemplate: "",
+            footerTemplate: "",
+          });
+          pdf = await suppressEarlyBands(
+            pdf,
+            plain,
+            input.print.startAt,
+            settings.pageRanges,
+          );
+        }
+      }
     }
-    if (input.processing && format === "pdf") pdf = await processPdf(pdf, input.processing);
+    if (input.processing && format === "pdf")
+      pdf = await processPdf(pdf, input.processing);
+    if (input.sandbox) {
+      if (format === "pdf")
+        pdf = await processPdf(pdf, {
+          watermark: {
+            text: "DocKiln sandbox",
+            position: "top-left",
+            size: 18,
+            opacity: 0.85,
+          },
+        });
+      else {
+        const { default: sharp } = await import("sharp");
+        const image = sharp(pdf, { limitInputPixels: 8000000 }),
+          { width, height } = await image.metadata();
+        const badge = Buffer.from(
+          '<svg width="' +
+            Math.min(width, 180) +
+            '" height="' +
+            Math.min(height, 28) +
+            '"><rect width="100%" height="100%" fill="#111"/><text x="8" y="19" fill="white" font-family="sans-serif" font-size="14">DocKiln sandbox</text></svg>',
+        );
+        pdf = await image
+          .composite([{ input: badge, gravity: "northwest" }])
+          .toFormat(
+            format,
+            format === "png" ? {} : { quality: options.quality },
+          )
+          .toBuffer();
+      }
+    }
     if (!pdf?.length || pdf.length > 16 * 1024 * 1024)
       throw Error("Invalid output");
 

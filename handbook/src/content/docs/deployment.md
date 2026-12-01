@@ -38,3 +38,7 @@ Run `npm run migrate` with a migration-authorized `DATABASE_URL` before starting
 Check the public gateway health endpoint, then test an authenticated submission, status poll and private download. Confirm an unauthenticated request to the worker or renderer is rejected. The renderer must pass its network-filter startup check. Use the release probe in `scripts/check-release.mjs` from a disposable workspace to check an actual PDF and image on a managed deployment.
 
 Back up application records, generated files and the matching encryption key. Stop writers before transferring state. The offline SQLite import in `scripts/import-sqlite.mjs` requires an empty target and verifies copied files. For single-host backup, restoration and customer S3 setup, see `docs/deployment.md` in the checkout.
+
+## Parity review build
+
+The 1.1 review API adds HTML templates, PDF processing, bounded rendering and additional delivery options. See the [canonical migration guide](https://doc-kiln.mintlify.site/pdfshift-migration) for version-specific configuration and examples.

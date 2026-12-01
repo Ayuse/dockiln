@@ -6,6 +6,7 @@ x-common: &common
   restart: unless-stopped
   tmpfs: ["/tmp:rw,nosuid,nodev,size=192m"]
 x-data: &data
+  ENABLE_DYNAMIC_RENDERING: ${ENABLE_DYNAMIC_RENDERING:-false}
   WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:-}
   S3_BUCKET: ${S3_BUCKET:-}
   S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -42,7 +43,7 @@ services:
     mem_limit: 768m
     cpus: 1.5
     pids_limit: 128
-    environment: {HOME: /tmp, XDG_CACHE_HOME: /tmp/cache, RAYON_NUM_THREADS: "2"}
+    environment: {ENABLE_DYNAMIC_RENDERING: "${ENABLE_DYNAMIC_RENDERING:-false}", HOME: /tmp, XDG_CACHE_HOME: /tmp/cache, RAYON_NUM_THREADS: "2"}
 volumes:
   data: {}
   ipc: {}

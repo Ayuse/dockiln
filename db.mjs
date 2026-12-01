@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -42,9 +43,19 @@ if (postgres) {
 } else {
   mkdirSync(root, { recursive: true, mode: 0o700 });
   sqlite = new DatabaseSync(resolve(root, "dockiln.sqlite"));
-  sqlite.exec(
-    "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON",
-  );
+  sqlite.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON");
+  // Two services opening a new file can race the WAL mode transition even
+  // with a busy timeout. Retry only the lock conflict before migrations run.
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    try {
+      sqlite.exec("PRAGMA journal_mode=WAL");
+      break;
+    } catch (e) {
+      if (e.errcode !== 5 || Date.now() >= deadline) throw e;
+      await wait(50);
+    }
+  }
 }
 const context = new AsyncLocalStorage();
 let pending = Promise.resolve();

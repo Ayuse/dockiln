@@ -29,7 +29,17 @@ export function controls(input = {}) {
   const [width, height] = sizes[input.preset] || [1280, 800];
   const c = {
     media: "print",
-    quality: 88, transparent: false,
+    pixelRatio: 1,
+    captureSelector: "",
+    quality: 88,
+    transparent: false,
+    javascript: false,
+    script: "",
+    predicate: "",
+    delayMs: 0,
+    idleMs: 0,
+    ignoreLongPolling: false,
+    lazyImages: false,
     width,
     height,
     fullPage: false,
@@ -41,6 +51,8 @@ export function controls(input = {}) {
     ...input,
   };
   for (const [n, min, max] of [
+    ["delayMs", 0, 2000],
+    ["idleMs", 0, 1000],
     ["quality", 1, 100],
     ["width", 160, 2400],
     ["height", 100, 2400],
@@ -51,15 +63,47 @@ export function controls(input = {}) {
   }
   if (
     !["print", "screen"].includes(c.media) ||
-    ["fullPage", "waitFonts", "waitImages", "transparent"].some(
-      (k) => typeof c[k] !== "boolean",
-    ) ||
+    [
+      "fullPage",
+      "waitFonts",
+      "waitImages",
+      "transparent",
+      "javascript",
+      "ignoreLongPolling",
+      "lazyImages",
+    ].some((k) => typeof c[k] !== "boolean") ||
+    typeof c.script !== "string" ||
+    c.script.length > 12000 ||
+    typeof c.predicate !== "string" ||
+    c.predicate.length > 1000 ||
+    ((c.script || c.predicate) && !c.javascript) ||
     typeof c.selector !== "string" ||
     c.selector.length > 160 ||
     typeof c.css !== "string" ||
     c.css.length > 12000
   )
     throw Error("Invalid media, readiness, selector or CSS settings.");
+  if (
+    ![1, 2, 4].includes(c.pixelRatio) ||
+    c.width * c.height * c.pixelRatio ** 2 > 8000000 ||
+    typeof c.captureSelector !== "string" ||
+    c.captureSelector.length > 160 ||
+    [c.fullPage, !!c.clip, !!c.captureSelector].filter(Boolean).length > 1
+  )
+    throw Error("Choose one bounded image capture mode.");
+  if (
+    c.clip !== undefined &&
+    (!c.clip ||
+      !["x", "y", "width", "height"].every(
+        (k) =>
+          Number.isInteger(c.clip[k]) &&
+          c.clip[k] >= (k === "x" || k === "y" ? 0 : 1) &&
+          c.clip[k] <= 6000,
+      ) ||
+      Object.keys(c.clip).length !== 4 ||
+      c.clip.width * c.clip.height * c.pixelRatio ** 2 > 8000000)
+  )
+    throw Error("Invalid capture rectangle.");
   return c;
 }
 const esc = (s) =>

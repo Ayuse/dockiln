@@ -111,6 +111,7 @@ async function completed(input) {
 before(async () => {
   const address = await s3.run();
   env.S3_ENDPOINT = "http://127.0.0.1:" + address.port;
+  env.DOCKILN_LOCAL_R2 = env.S3_ENDPOINT;
   Object.assign(env, {
     STRIPE_SECRET_KEY: "sk_test_fixture",
     STRIPE_PRICE_ID: "price_fixture",
@@ -131,6 +132,7 @@ before(async () => {
     await wait(100);
   }
   database = new DatabaseSync(dir + "/dockiln.sqlite");
+  database.exec("PRAGMA busy_timeout=5000");
   owner = await registration("owner@example.test");
   other = await registration("other@example.test");
 });
@@ -152,7 +154,7 @@ after(async () => {
 test("migration, login, logout, scoped and revocable API keys", async () => {
   assert.equal(
     database.prepare("SELECT COUNT(*) AS n FROM migrations").get().n,
-    4,
+    5,
   );
   assert.equal((await req("/account", "GET", undefined, "")).status, 401);
   assert.equal(
@@ -629,7 +631,11 @@ test("unavailable renderer retries the same durable job without consuming quota 
     job = (await response.json()).id;
     for (let i = 0; i < 50; i++) {
       if (
-        database.prepare("SELECT 1 FROM jobs WHERE id=? AND attempts >= 1 AND status='queued'").get(job)
+        database
+          .prepare(
+            "SELECT 1 FROM jobs WHERE id=? AND attempts >= 1 AND status='queued'",
+          )
+          .get(job)
       )
         break;
       await wait(25);
@@ -649,5 +655,244 @@ test("unavailable renderer retries the same durable job without consuming quota 
   assert.equal(
     (await (await req("/usage", "GET", undefined, auth)).json()).used,
     1,
+  );
+});
+
+test("HTML versions, scoped slugs, escaped rows, modes, retention, separate sandbox quota and redacted logs", async () => {
+  const auth = await registration("parity@example.test"),
+    slug = "order-slip";
+  const source =
+    '<h1>{{title}}</h1><template data-if="issued"><ul><template data-each="items"><li>{{label}}</li></template></ul></template>';
+  const sample = {
+    issued: true,
+    title: "Order slip",
+    items: [{ label: "<em>Example</em>" }],
+  };
+  const created = await req(
+    "/templates",
+    "POST",
+    { kind: "html", slug, title: "Orders", html: source, sample },
+    auth,
+  );
+  assert.equal(created.status, 201);
+  const t = await created.json();
+  assert.equal(t.slug, slug);
+  assert.equal(
+    (await req("/templates/" + slug + "/publish", "POST", {}, auth)).status,
+    200,
+  );
+  const raw = await req("/templates/" + slug + "/raw", "GET", undefined, auth);
+  assert.equal(await raw.text(), source);
+  assert.match(raw.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(
+    (await req("/templates/" + slug + "/raw", "GET", undefined, other)).status,
+    404,
+  );
+  const rendered = await req(
+    "/templates/" + slug + "/html",
+    "POST",
+    { data: sample },
+    auth,
+  );
+  assert.match(
+    await rendered.text(),
+    /<li>&lt;em&gt;Example&lt;\/em&gt;<\/li>/,
+  );
+  const draft = {
+    kind: "html",
+    title: "Revised",
+    html: "<p>Revised</p>",
+    sample,
+  };
+  assert.equal(
+    (await req("/templates/" + t.id, "PUT", draft, auth)).status,
+    200,
+  );
+  assert.equal(
+    await (
+      await req("/templates/" + slug + "/raw", "GET", undefined, auth)
+    ).text(),
+    source,
+  );
+  const body = {
+    templateId: slug,
+    version: 1,
+    filename: "order-slip.pdf",
+    response: "binary",
+    sandbox: true,
+    ttlSeconds: 60,
+  };
+  const submit = () =>
+    fetch(origin + "/v1/documents", {
+      method: "POST",
+      headers: {
+        cookie: auth,
+        "content-type": "application/json",
+        "idempotency-key": "repeat-slip",
+      },
+      body: JSON.stringify(body),
+    });
+  let first = await submit();
+  const loc = first.headers.get("location").slice(3);
+  if (first.status === 202) {
+    await poll(loc.split("/").pop(), auth);
+    first = await submit();
+  }
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get("content-disposition"), /order-slip.pdf/);
+  const bytes = Buffer.from(await first.arrayBuffer());
+  const words = execFileSync("pdftotext", ["-", "-"], {
+    input: bytes,
+  }).toString();
+  assert.match(words, /DocKiln sandbox/);
+  assert.match(words, /Order slip/);
+  const enc = await req(loc + "/file?encoding=base64", "GET", undefined, auth);
+  const encoded = await enc.json();
+  assert.equal(encoded.base64, bytes.toString("base64"));
+  const plan = await (await req("/plan", "GET", undefined, auth)).json();
+  assert.equal(plan.sandbox.used, 1);
+  assert.equal(plan.production.used, 0);
+  const keyResponse = await req("/keys", "POST", { name: "Draft key" }, auth),
+    key = await keyResponse.json();
+  assert.equal(
+    (
+      await req(
+        "/keys/" + key.id,
+        "PATCH",
+        { name: "Build key", enabled: false },
+        auth,
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await req("/plan", "GET", undefined, key.secret)).status, 401);
+  await req("/keys/" + key.id, "PATCH", { enabled: true }, auth);
+  const planReq = await req("/plan", "GET", undefined, key.secret);
+  assert.equal(planReq.status, 200);
+  const rid = planReq.headers.get("x-request-id");
+  await wait(100);
+  const log = await req("/logs/" + rid, "GET", undefined, auth);
+  assert.equal(log.status, 200);
+  assert.deepEqual(Object.keys(await log.json()).sort(), [
+    "created",
+    "duration",
+    "id",
+    "method",
+    "route",
+    "status",
+  ]);
+  assert.equal(
+    (await req("/logs/" + rid, "GET", undefined, other)).status,
+    404,
+  );
+  assert.equal((await req("/logs", "GET", undefined, key.secret)).status, 403);
+  const batch = () =>
+    fetch(origin + "/v1/documents/batch", {
+      method: "POST",
+      headers: {
+        cookie: auth,
+        "content-type": "application/json",
+        "idempotency-key": "orders",
+      },
+      body: JSON.stringify({
+        items: [{ html: "<p>Batch</p>" }, { format: "unknown" }],
+      }),
+    });
+  const lists = await Promise.all([batch(), batch()]);
+  const results = await Promise.all(lists.map((r) => r.json()));
+  assert.deepEqual(
+    results[0].items.map((i) => i.code),
+    [202, 422],
+  );
+  assert.equal(results[1].items[0].id, results[0].items[0].id);
+  assert.equal(
+    (await req("/templates/" + slug, "DELETE", undefined, auth)).status,
+    204,
+  );
+  assert.equal((await submit()).status, 200);
+  database.prepare("UPDATE jobs SET expires_at=1 WHERE id=?").run(encoded.id);
+  assert.equal((await req(loc + "/file", "GET", undefined, auth)).status, 410);
+  assert.equal(
+    (await (await req("/usage", "GET", undefined, auth)).json()).used,
+    1,
+  );
+});
+test("customer R2 compatible fixture delivery, signed download and scoped test-mode invoice listing", async () => {
+  const auth = await registration("r2@example.test");
+  const endpoint = await req(
+    "/storage",
+    "PUT",
+    {
+      provider: "r2",
+      accountId: "0".repeat(32),
+      accessKeyId: awsId,
+      secretAccessKey: awsSecret,
+      bucket: "demo-files",
+    },
+    auth,
+  );
+  assert.equal(endpoint.status, 200);
+  assert.equal((await endpoint.json()).provider, "r2");
+  const { id } = await (
+    await req(
+      "/documents",
+      "POST",
+      { html: "<p>Fixture order</p>", delivery: "object" },
+      auth,
+    )
+  ).json();
+  assert.equal((await poll(id, auth)).status, "completed");
+  const link = await (
+    await req("/documents/" + id + "/link", "GET", undefined, auth)
+  ).json();
+  assert.equal(new URL(link.url).hostname, "127.0.0.1");
+  assert.match(new URL(link.url).search, /X-Amz-Signature/);
+  const download = await req(
+    "/documents/" + id + "/pdf",
+    "GET",
+    undefined,
+    auth,
+  );
+  assert.equal(
+    Buffer.from(await download.arrayBuffer())
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
+  );
+  assert.deepEqual(
+    (await (await req("/billing/invoices", "GET", undefined, auth)).json())
+      .invoices,
+    [],
+  );
+  assert.equal(
+    (await req("/billing/test-checkout", "POST", {}, auth)).status,
+    200,
+  );
+  const invoices = await (
+    await req("/billing/invoices", "GET", undefined, auth)
+  ).json();
+  assert.equal(invoices.mode, "test");
+  assert.equal(invoices.invoices[0].id, "in_fixture");
+});
+test("migration guide example writes its documented sandbox order PDF", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const auth = await registration("guide-sample@example.test");
+  const k = await (await req("/keys", "POST", { name: "Guide" }, auth)).json();
+  const doc = await readFile("docs/pdfshift-migration.md", "utf8");
+  const code = /```js title="print-order.mjs"\n([\s\S]+?)```/.exec(doc)[1];
+  assert.equal(code, await readFile("examples/print-order.mjs", "utf8"));
+  await writeFile(dir + "/print-order.mjs", code);
+  await promisify(execFile)(process.execPath, ["print-order.mjs"], {
+    cwd: dir,
+    env: { ...process.env, DOCKILN_ORIGIN: origin, DOCKILN_API_KEY: k.secret },
+    timeout: 40000,
+  });
+  assert.match(
+    execFileSync("pdftotext", [dir + "/order.pdf", "-"]).toString(),
+    /Order DK-104/,
+  );
+  assert.match(
+    execFileSync("pdfinfo", [dir + "/order.pdf"]).toString(),
+    /288 x 432 pts/,
   );
 });

@@ -43,3 +43,7 @@ Omit `version` to use the current publication. Omit `data` to use that version's
 ## Coordinate concurrent edits
 
 Read the template's `updated` value. Send it in the `If-Unmodified-Since-Version` header on save or publish. A stale value returns **409**. Reload the draft and review the competing edits before trying again. `GET /v1/templates/{id}/versions` lists the published definitions.
+
+## Parity review build
+
+The 1.1 review API adds HTML templates, PDF processing, bounded rendering and additional delivery options. See the [canonical migration guide](https://doc-kiln.mintlify.site/pdfshift-migration) for version-specific configuration and examples.

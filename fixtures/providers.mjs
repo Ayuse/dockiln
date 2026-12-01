@@ -5,6 +5,29 @@ globalThis.fetch = async (url, options) => {
   const path = String(url);
   if (path === "https://api.stripe.com/v1/prices/price_fixture")
     return Response.json({ livemode: false, active: true, recurring: null });
+  if (path === "https://api.stripe.com/v1/customers") {
+    const workspace = options.body.get("metadata[workspace]");
+    return Response.json({
+      id: "cus_" + workspace.replaceAll("-", ""),
+      metadata: { workspace },
+      livemode: false,
+    });
+  }
+  if (path.startsWith("https://api.stripe.com/v1/invoices?")) {
+    const customer = new URL(path).searchParams.get("customer");
+    return Response.json({
+      data: [
+        {
+          id: "in_fixture",
+          customer,
+          livemode: false,
+          status: "draft",
+          amount_due: 500,
+          currency: "usd",
+        },
+      ],
+    });
+  }
   if (path === "https://api.stripe.com/v1/checkout/sessions") {
     if (
       !String(options.headers.authorization).startsWith("Bearer sk_test_") ||

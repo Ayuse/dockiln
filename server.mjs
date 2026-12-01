@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { isIP } from "node:net";
 import { notify } from "./cloud/tasks.mjs";
 import { render } from "./render-client.mjs";
@@ -21,6 +22,9 @@ import { presets, pageValid, definitionValid, typst } from "./templates.mjs";
 import { validatePublicUrl } from "./outbound.mjs";
 import { controls, mediaTypes } from "./output.mjs";
 import { load, configure, destination, safeConfig } from "./storage.mjs";
+import { encodeSource } from "./job-source.mjs";
+import { sourceHeaders } from "./source-assets.mjs";
+import { fillHtml } from "./html-template.mjs";
 import { printOptions } from "./print-options.mjs";
 import { validateProcessing } from "./pdf-processing.mjs";
 import { seal } from "./webhooks.mjs";
@@ -88,6 +92,11 @@ app.use(
     },
   }),
 );
+app.use((req, res, next) => {
+  req.requestId = id();
+  res.set("X-Request-Id", req.requestId);
+  next();
+});
 app.use(express.json({ limit: "900kb" }));
 publicSite(app);
 app.use(
@@ -182,7 +191,7 @@ app.use("/v1", async (req, res, next) => {
   const identity = auth
     ? bearer &&
       (await db
-        .prepare("SELECT tenant FROM keys WHERE hash=?")
+        .prepare("SELECT tenant FROM keys WHERE hash=? AND enabled=1")
         .get(hash(bearer)))
     : cookie &&
       (await db
@@ -190,6 +199,27 @@ app.use("/v1", async (req, res, next) => {
         .get(hash(cookie), now()));
   if (!identity) fail(401, "Sign in or provide a valid DocKiln API key.");
   req.tenant = identity.tenant;
+  const started = now();
+  const end = res.end.bind(res);
+  res.end = function (...args) {
+    res.end = end;
+    if (req.body?.sensitive === true || req.body?.logRequest === false)
+      return end(...args);
+    const route = typeof req.route?.path === "string" ? req.route.path : "/v1";
+    db.prepare("INSERT INTO request_logs VALUES(?,?,?,?,?,?,?)")
+      .run(
+        req.requestId,
+        req.tenant,
+        req.method,
+        route,
+        res.statusCode,
+        Math.max(0, now() - started),
+        started,
+      )
+      .catch(() => console.error("Request log write failed."))
+      .finally(() => end(...args));
+    return res;
+  };
   req.credential = auth ? "key" : "session";
   req.sessionHash = !auth ? hash(cookie) : null;
   if (
@@ -228,17 +258,19 @@ app.get("/v1/account", async (req, res) =>
     await db.prepare("SELECT id,email FROM tenants WHERE id=?").get(req.tenant),
   ),
 );
-async function usage(tenant) {
+async function usage(tenant, sandbox = false) {
   const date = new Date();
   const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
   const resetsAt = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
   return {
     used: (
       await db
-        .prepare("SELECT COUNT(*) AS n FROM jobs WHERE tenant=? AND created>=?")
-        .get(tenant, start)
+        .prepare(
+          "SELECT COUNT(*) AS n FROM jobs WHERE tenant=? AND created>=? AND sandbox=?",
+        )
+        .get(tenant, start, Number(sandbox))
     ).n,
-    quota,
+    quota: sandbox ? 20 : quota,
     resetsAt,
   };
 }
@@ -248,9 +280,11 @@ app.post("/v1/preview-image", accountOnly, async (req, res) => {
   if (!plain(data) || JSON.stringify(data).length > 16384)
     fail(422, "Use a small sample object.");
   try {
-    typst(d, data);
+    if (d.kind !== "html") typst(d, data);
     const bytes = await render({
-      definition: d,
+      ...(d.kind === "html"
+        ? { html: fillHtml(d.html, data) }
+        : { definition: d }),
       data,
       page: d.page,
       format: "png",
@@ -276,7 +310,7 @@ app.get("/v1/keys", accountOnly, async (req, res) =>
   res.json(
     await db
       .prepare(
-        "SELECT id,name,created FROM keys WHERE tenant=? ORDER BY created DESC",
+        "SELECT id,name,created,enabled FROM keys WHERE tenant=? ORDER BY created DESC",
       )
       .all(req.tenant),
   ),
@@ -297,10 +331,52 @@ app.post("/v1/keys", accountOnly, async (req, res) => {
     )
       fail(409, "Revoke an existing key before creating another.");
     await db
-      .prepare("INSERT INTO keys VALUES(?,?,?,?,?)")
+      .prepare(
+        "INSERT INTO keys(id,tenant,name,hash,created) VALUES(?,?,?,?,?)",
+      )
       .run(key, req.tenant, name, hash(secret), now());
   });
   res.status(201).json({ id: key, name, secret });
+});
+app.patch("/v1/keys/:id", accountOnly, async (req, res) => {
+  const { name, enabled } = req.body || {};
+  if (
+    (name === undefined && enabled === undefined) ||
+    (name !== undefined &&
+      (typeof name !== "string" || !name.trim() || name.length > 80)) ||
+    (enabled !== undefined && typeof enabled !== "boolean")
+  )
+    fail(422, "Provide a key name or enabled flag.");
+  const row = await db
+    .prepare(
+      "UPDATE keys SET name=COALESCE(?,name),enabled=COALESCE(?,enabled) WHERE id=? AND tenant=? RETURNING id,name,enabled,created",
+    )
+    .get(
+      name?.trim() ?? null,
+      enabled === undefined ? null : Number(enabled),
+      req.params.id,
+      req.tenant,
+    );
+  if (!row) fail(404, "Key not found.");
+  res.json(row);
+});
+app.get("/v1/logs", accountOnly, async (req, res) =>
+  res.json(
+    await db
+      .prepare(
+        "SELECT id,method,route,status,duration,created FROM request_logs WHERE tenant=? AND created>=? ORDER BY created DESC LIMIT 100",
+      )
+      .all(req.tenant, now() - 7 * 86400000),
+  ),
+);
+app.get("/v1/logs/:id", accountOnly, async (req, res) => {
+  const row = await db
+    .prepare(
+      "SELECT id,method,route,status,duration,created FROM request_logs WHERE tenant=? AND id=? AND created>=?",
+    )
+    .get(req.tenant, req.params.id, now() - 7 * 86400000);
+  if (!row) fail(404, "Request not found.");
+  res.json(row);
 });
 app.delete("/v1/keys/:id", accountOnly, async (req, res) => {
   if (
@@ -317,13 +393,40 @@ app.delete("/v1/keys/:id", accountOnly, async (req, res) => {
 async function template(req) {
   const row = await db
     .prepare(
-      "SELECT id,draft,published,updated FROM templates WHERE id=? AND tenant=?",
+      "SELECT id,slug,draft,published,updated FROM templates WHERE (id=? OR slug=?) AND tenant=?",
     )
-    .get(req.params.id, req.tenant);
+    .get(req.params.id, req.params.id, req.tenant);
   if (!row) fail(404, "Template not found.");
   return { ...row, draft: JSON.parse(row.draft) };
 }
 function templateDefinition(input) {
+  if (input?.kind === "html") {
+    if (
+      typeof input.title !== "string" ||
+      !input.title.trim() ||
+      input.title.length > 100 ||
+      !plain(input.sample) ||
+      JSON.stringify(input).length > 120000
+    )
+      fail(
+        422,
+        "Supply an HTML template title, source and small sample object.",
+      );
+    try {
+      fillHtml(input.html, input.sample);
+    } catch (error) {
+      fail(422, error.message);
+    }
+    if (input.page && !pageValid(input.page))
+      fail(422, "Invalid page settings.");
+    return {
+      kind: "html",
+      title: input.title,
+      html: input.html,
+      sample: input.sample,
+      page: input.page || basePage,
+    };
+  }
   if (!definitionValid(input) || JSON.stringify(input).length > 120000)
     fail(
       422,
@@ -336,7 +439,7 @@ app.get("/v1/templates", async (req, res) =>
     (
       await db
         .prepare(
-          "SELECT id,draft,published,updated FROM templates WHERE tenant=? ORDER BY updated DESC",
+          "SELECT id,slug,draft,published,updated FROM templates WHERE tenant=? ORDER BY updated DESC",
         )
         .all(req.tenant)
     ).map((row) => ({ ...row, draft: JSON.parse(row.draft) })),
@@ -344,6 +447,14 @@ app.get("/v1/templates", async (req, res) =>
 );
 app.post("/v1/templates", async (req, res) => {
   const draft = templateDefinition(req.body);
+  const slug = req.body?.slug ?? null;
+  if (
+    slug !== null &&
+    (typeof slug !== "string" ||
+      !/^[a-z][a-z0-9-]{0,62}$/.test(slug) ||
+      /^[a-f0-9-]{36}$/.test(slug))
+  )
+    fail(422, "Use a short lowercase template slug.");
   const templateId = id();
   const updated = now();
   await transaction(async () => {
@@ -355,13 +466,60 @@ app.post("/v1/templates", async (req, res) => {
       ).n >= 100
     )
       fail(409, "This workspace reached its template limit.");
+    if (
+      slug &&
+      (await db
+        .prepare("SELECT id FROM templates WHERE tenant=? AND slug=?")
+        .get(req.tenant, slug))
+    )
+      fail(409, "Template slug already exists.");
     await db
-      .prepare("INSERT INTO templates VALUES(?,?,?,NULL,?)")
-      .run(templateId, req.tenant, JSON.stringify(draft), updated);
+      .prepare(
+        "INSERT INTO templates(id,tenant,draft,published,updated,slug) VALUES(?,?,?,NULL,?,?)",
+      )
+      .run(templateId, req.tenant, JSON.stringify(draft), updated, slug);
   });
-  res.status(201).json({ id: templateId, draft, published: null, updated });
+  res
+    .status(201)
+    .json({ id: templateId, slug, draft, published: null, updated });
 });
 app.get("/v1/templates/:id", async (req, res) => res.json(await template(req)));
+app.delete("/v1/templates/:id", async (req, res) => {
+  await transaction(async () => {
+    const row = await template(req);
+    await db.prepare("DELETE FROM versions WHERE template=?").run(row.id);
+    await db
+      .prepare("DELETE FROM templates WHERE id=? AND tenant=?")
+      .run(row.id, req.tenant);
+  });
+  res.sendStatus(204);
+});
+async function htmlSource(req, res, raw) {
+  const row = await template(req);
+  const version = Number(req.query.version ?? row.published);
+  if (!Number.isSafeInteger(version) || version < 1)
+    fail(409, "Select a published version.");
+  const record = await db
+    .prepare("SELECT definition FROM versions WHERE template=? AND version=?")
+    .get(row.id, version);
+  if (!record) fail(404, "Version not found.");
+  const d = JSON.parse(record.definition);
+  if (d.kind !== "html") fail(422, "This endpoint requires an HTML template.");
+  if (!raw && !plain(req.body?.data)) fail(422, "Supply a JSON data object.");
+  let result;
+  try {
+    result = raw ? d.html : fillHtml(d.html, req.body.data);
+  } catch (e) {
+    fail(422, e.message);
+  }
+  res
+    .set("Content-Security-Policy", "sandbox; default-src 'none'")
+    .attachment("template.html")
+    .type("html")
+    .send(result);
+}
+app.get("/v1/templates/:id/raw", (req, res) => htmlSource(req, res, true));
+app.post("/v1/templates/:id/html", (req, res) => htmlSource(req, res, false));
 app.put("/v1/templates/:id", async (req, res) => {
   const draft = templateDefinition(req.body);
   const row = await transaction(async () => {
@@ -409,22 +567,33 @@ app.get("/v1/templates/:id/versions", async (req, res) => {
     })),
   );
 });
-async function job(req) {
+async function job(req, documentId = req.params.id) {
   const row = await db
     .prepare(
-      "SELECT id,status,error,created,updated,storage,tenant,source,format,attempts FROM jobs WHERE tenant=? AND id=?",
+      "SELECT id,status,error,created,updated,storage,tenant,source,format,attempts,expires_at,sandbox FROM jobs WHERE tenant=? AND id=?",
     )
-    .get(req.tenant, req.params.id);
+    .get(req.tenant, documentId);
   if (!row) fail(404, "Document not found.");
   return row;
 }
 function document(row) {
   const { id, status, error, created, updated, storage, format } = row;
-  const meta = { id, status, error, created, updated, storage, format };
+  const expired = row.expires_at && row.expires_at <= now();
+  const meta = {
+    id,
+    expiresAt: row.expires_at,
+    sandbox: Boolean(row.sandbox),
+    status,
+    error,
+    created,
+    updated,
+    storage,
+    format,
+  };
   return {
     ...meta,
     download:
-      row.status === "completed"
+      row.status === "completed" && !expired
         ? "/v1/documents/" + row.id + (row.format === "pdf" ? "/pdf" : "/file")
         : null,
   };
@@ -437,7 +606,7 @@ app.get("/v1/documents", async (req, res) => {
     (
       await db
         .prepare(
-          "SELECT id,status,error,created,updated,storage,format FROM jobs WHERE tenant=? AND created<? ORDER BY created DESC LIMIT 100",
+          "SELECT id,status,error,created,updated,storage,format,expires_at,sandbox FROM jobs WHERE tenant=? AND created<? ORDER BY created DESC LIMIT 100",
         )
         .all(req.tenant, before)
     ).map(document),
@@ -448,6 +617,8 @@ app.get("/v1/documents/:id", async (req, res) =>
 );
 app.get("/v1/documents/:id/link", async (req, res) => {
   const row = await job(req);
+  if (row.expires_at && row.expires_at - now() < 300000)
+    fail(410, "Output expires before the signed link.");
   if (row.status !== "completed") fail(409, "Document is not ready.");
   res
     .set("Cache-Control", "no-store")
@@ -457,22 +628,52 @@ app.get(
   ["/v1/documents/:id/pdf", "/v1/documents/:id/file"],
   async (req, res) => {
     const row = await job(req);
+    if (row.expires_at && row.expires_at <= now())
+      fail(410, "Document output has expired.");
     if (row.status !== "completed")
       fail(409, "This document is " + row.status + ".");
     res.set("Cache-Control", "private, no-store");
     if (req.path.endsWith("/pdf") && row.format !== "pdf")
       fail(409, "Use the image download path.");
-    res
-      .attachment("dockiln-" + row.id + "." + row.format)
-      .send(await load(row));
+    await sendArtifact(res, row, req.query.encoding ?? "binary");
   },
 );
-app.post("/v1/documents", async (req, res) => {
-  const body = req.body || {};
-  const requestKey = req.get("idempotency-key") || null;
+async function sendArtifact(res, row, encoding) {
+  if (row.expires_at && row.expires_at <= now())
+    fail(410, "Document output has expired.");
+  if (!["binary", "base64"].includes(encoding))
+    fail(422, "Use binary or base64 encoding.");
+  const filename =
+    JSON.parse(row.source).filename || "dockiln-" + row.id + "." + row.format;
+  const bytes = await load(row);
+  if (encoding === "base64") {
+    if (bytes.length > 3 * 1024 * 1024)
+      fail(413, "Base64 output exceeds 3 MiB. Download the binary file.");
+    return res.json({
+      id: row.id,
+      filename,
+      contentType: mediaTypes[row.format],
+      base64: bytes.toString("base64"),
+    });
+  }
+  return res.attachment(filename).type(mediaTypes[row.format]).send(bytes);
+}
+async function admit(req, body, requestKey) {
   if (requestKey && !/^[A-Za-z0-9._:-]{1,128}$/.test(requestKey))
     fail(422, "Invalid Idempotency-Key.");
   const fingerprint = hash(JSON.stringify(body));
+  if (requestKey) {
+    const prior = await db
+      .prepare(
+        "SELECT id,status,created,request_hash FROM jobs WHERE tenant=? AND request_key=?",
+      )
+      .get(req.tenant, requestKey);
+    if (prior) {
+      if (prior.request_hash !== fingerprint)
+        fail(409, "Idempotency key used with a different payload.");
+      return { id: prior.id, status: prior.status, created: prior.created };
+    }
+  }
   const format = body.format || "pdf";
   if (!Object.hasOwn(mediaTypes, format))
     fail(422, "Choose pdf, png, jpeg or webp.");
@@ -486,9 +687,94 @@ app.post("/v1/documents", async (req, res) => {
     compress: body.compress === true,
     delivery: body.delivery || "local",
   };
+  if (body.filename !== undefined) {
+    if (
+      typeof body.filename !== "string" ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,90}$/.test(body.filename) ||
+      !body.filename.endsWith("." + format)
+    )
+      fail(422, "Use a filename with the matching output extension.");
+    input.filename = body.filename;
+  }
+  if (body.sandbox !== undefined && typeof body.sandbox !== "boolean")
+    fail(422, "sandbox must be boolean.");
+  if (
+    body.ttlSeconds !== undefined &&
+    (!Number.isInteger(body.ttlSeconds) ||
+      body.ttlSeconds < 60 ||
+      body.ttlSeconds > 2592000)
+  )
+    fail(422, "Output lifetime must be 60 seconds to 30 days.");
+  if (body.webhook !== undefined) {
+    let url;
+    try {
+      url = validatePublicUrl(body.webhook?.url, true);
+    } catch {
+      fail(422, "Supply a public HTTPS webhook URL.");
+    }
+    const secret = body.webhook.secret;
+    if (
+      url.search ||
+      typeof secret !== "string" ||
+      secret.length < 32 ||
+      secret.length > 128
+    )
+      fail(
+        422,
+        "Use a callback without query credentials and a signing secret of 32–128 characters.",
+      );
+    try {
+      input.callback = { url: url.href, secret: seal(secret) };
+    } catch {
+      fail(503, "Webhook encryption is not configured.");
+    }
+  }
   try {
     input.controls = controls(body.controls);
-    if ((body.controls?.quality !== undefined && !["jpeg","webp"].includes(format)) || (input.controls.transparent && !["png","webp"].includes(format))) throw Error("Quality requires JPEG/WebP and transparency requires PNG/WebP.");
+    if (
+      (input.controls.javascript || body.externalAssets) &&
+      process.env.ENABLE_DYNAMIC_RENDERING !== "true"
+    )
+      throw new Problem(503, "Dynamic rendering is disabled by the operator.");
+    for (const name of ["externalAssets", "allowHttpErrors"]) {
+      if (body[name] !== undefined && typeof body[name] !== "boolean")
+        throw Error(name + " must be boolean.");
+      input[name] = body[name] === true;
+    }
+    if (body.assetUrls !== undefined) {
+      if (
+        !input.externalAssets ||
+        !Array.isArray(body.assetUrls) ||
+        body.assetUrls.length > 16
+      )
+        throw Error(
+          "Supply at most 16 HTTPS asset URLs with externalAssets enabled.",
+        );
+      input.assetUrls = body.assetUrls.map(
+        (v) => validatePublicUrl(v, true).href,
+      );
+    }
+    if (body.sourceAuth !== undefined) {
+      if (!body.url)
+        throw Error(
+          "Source authentication requires a public HTTPS source URL.",
+        );
+      validatePublicUrl(body.url, true);
+      const headers = sourceHeaders(body.sourceAuth);
+      try {
+        input.auth = seal(JSON.stringify(headers));
+      } catch {
+        throw new Problem(503, "Configure the workspace encryption key first.");
+      }
+    }
+    if (
+      (body.controls?.quality !== undefined &&
+        !["jpeg", "webp"].includes(format)) ||
+      (input.controls.transparent && !["png", "webp"].includes(format))
+    )
+      throw Error(
+        "Quality requires JPEG/WebP and transparency requires PNG/WebP.",
+      );
     if (body.print !== undefined) {
       if (format !== "pdf") throw Error("Print options require PDF output.");
       printOptions(body.print);
@@ -500,8 +786,14 @@ app.post("/v1/documents", async (req, res) => {
       const { protection, ...processing } = body.processing;
       input.processing = processing;
       if (protection) {
-        try { input.protection = seal(JSON.stringify(protection)); }
-        catch { throw new Problem(503, "Configure the workspace encryption key first."); }
+        try {
+          input.protection = seal(JSON.stringify(protection));
+        } catch {
+          throw new Problem(
+            503,
+            "Configure the workspace encryption key first.",
+          );
+        }
       }
     }
   } catch (error) {
@@ -545,8 +837,10 @@ app.post("/v1/documents", async (req, res) => {
     )
       fail(422, "Enter a template ID and a positive integer version.");
     const row = await db
-      .prepare("SELECT id,published FROM templates WHERE id=? AND tenant=?")
-      .get(body.templateId, req.tenant);
+      .prepare(
+        "SELECT id,published FROM templates WHERE (id=? OR slug=?) AND tenant=?",
+      )
+      .get(body.templateId, body.templateId, req.tenant);
     if (!row) fail(404, "Template not found.");
     const version = body.version || row.published;
     if (!version)
@@ -566,7 +860,17 @@ app.post("/v1/documents", async (req, res) => {
   input.page = { ...(input.definition?.page || basePage), ...body.page };
   if ((body.page !== undefined && !plain(body.page)) || !pageValid(input.page))
     fail(422, "Check paper format, margins, orientation, header, and footer.");
-  if (input.definition && input.print) fail(422,"Chromium print controls require HTML input.");
+  if (input.definition?.kind === "html") {
+    try {
+      input.html = fillHtml(input.definition.html, input.data);
+    } catch (e) {
+      fail(422, e.message);
+    }
+    delete input.definition;
+    delete input.data;
+  }
+  if (input.definition && input.print)
+    fail(422, "Chromium print controls require HTML input.");
   if (input.definition) {
     try {
       typst(input.definition, input.data, input.page);
@@ -574,6 +878,16 @@ app.post("/v1/documents", async (req, res) => {
       fail(422, error.message);
     }
   }
+  for (const k of ["sensitive", "logRequest"])
+    if (body[k] !== undefined && typeof body[k] !== "boolean")
+      fail(422, k + " must be boolean.");
+  let snapshot;
+  try {
+    snapshot = encodeSource(input, body.sensitive === true);
+  } catch {
+    fail(503, "Configure the workspace encryption key first.");
+  }
+  const lifetime = body.ttlSeconds ?? (body.sensitive ? 3600 : null);
   const created = now();
   const documentId = id();
   const response = await transaction(async () => {
@@ -589,30 +903,89 @@ app.post("/v1/documents", async (req, res) => {
         return { id: prior.id, status: prior.status, created: prior.created };
       }
     }
-    if ((await usage(req.tenant)).used >= quota)
+    const allowance = await usage(req.tenant, body.sandbox === true);
+    if (allowance.used >= allowance.quota)
       fail(429, "Monthly document quota reached.");
     await db
       .prepare(
-        "INSERT INTO jobs(id,tenant,source,created,updated,format,request_key,request_hash) VALUES(?,?,?,?,?,?,?,?)",
+        "INSERT INTO jobs(id,tenant,source,created,updated,format,request_key,request_hash,sandbox,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         documentId,
         req.tenant,
-        JSON.stringify(input),
+        snapshot,
         created,
         created,
         format,
         requestKey,
         fingerprint,
+        Number(body.sandbox === true),
+        lifetime ? created + lifetime * 1000 : null,
       );
     return { id: documentId, status: "queued", created };
   });
   if (response.id === documentId) await notify("job", response.id);
-  res
-    .status(202)
-    .location("/v1/documents/" + response.id)
-    .json(response);
+  return response;
+}
+app.post("/v1/documents/batch", async (req, res) => {
+  const items = req.body?.items,
+    key = req.get("Idempotency-Key");
+  if (
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > 8 ||
+    !key ||
+    !/^[a-zA-Z0-9._:-]{1,128}$/.test(key)
+  )
+    fail(422, "Supply 1–8 items and an Idempotency-Key.");
+  const results = [];
+  for (const [index, item] of items.entries()) {
+    try {
+      if (!plain(item) || item.response !== undefined)
+        fail(422, "Each item must be an async document request.");
+      results.push({
+        index,
+        code: 202,
+        ...(await admit(req, item, "batch:" + hash(key) + ":" + index)),
+      });
+    } catch (e) {
+      if (!(e instanceof Problem)) throw e;
+      results.push({ index, code: e.status, error: e.message });
+    }
+  }
+  res.status(207).json({ items: results });
 });
+app.post("/v1/documents", async (req, res) => {
+  const body = req.body || {},
+    mode = body.response ?? "async";
+  if (!["async", "binary", "base64"].includes(mode))
+    fail(422, "Choose async, binary or base64.");
+  const key = req.get("Idempotency-Key");
+  if (key?.startsWith("batch:")) fail(422, "Reserved idempotency key prefix.");
+  const response = await admit(req, body, key || null);
+  res.location("/v1/documents/" + response.id);
+  if (mode !== "async") {
+    const deadline = now() + 4000;
+    do {
+      const row = await job(req, response.id);
+      if (row.status === "completed") return sendArtifact(res, row, mode);
+      if (row.status === "failed")
+        return res.status(422).json({ id: row.id, error: row.error });
+      await wait(175);
+    } while (now() < deadline);
+  }
+  res.status(202).json(response);
+});
+app.get("/v1/plan", async (req, res) =>
+  res.json({
+    unit: "accepted document",
+    period: "UTC calendar month",
+    production: await usage(req.tenant),
+    sandbox: await usage(req.tenant, true),
+    requestsPerMinute: rate,
+    overages: false,
+  }),
+);
 
 app.get("/v1/webhook", accountOnly, async (req, res) => {
   const row = await db
@@ -660,6 +1033,7 @@ app.delete("/v1/webhook", accountOnly, async (req, res) => {
 
 app.get("/v1/integrations", accountOnly, async (req, res) =>
   res.json({
+    dynamicRendering: process.env.ENABLE_DYNAMIC_RENDERING === "true",
     ai: Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL),
     billing: Boolean(
       process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") &&
@@ -720,6 +1094,76 @@ app.post("/v1/ai/template", accountOnly, async (req, res) => {
     );
   res.json(draft);
 });
+async function stripeCustomer(tenant, key) {
+  const existing = await db
+    .prepare("SELECT customer FROM billing_customers WHERE tenant=?")
+    .get(tenant);
+  if (existing) return existing.customer;
+  const response = await fetch("https://api.stripe.com/v1/customers", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + key,
+      "idempotency-key": "dockiln-customer-" + tenant,
+    },
+    body: new URLSearchParams({ "metadata[workspace]": tenant }),
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => null);
+  if (!response?.ok) fail(502, "Stripe test customer unavailable.");
+  const customer = await response.json();
+  if (
+    customer.livemode !== false ||
+    !/^cus_[a-zA-Z0-9]+$/.test(customer.id) ||
+    customer.metadata?.workspace !== tenant
+  )
+    fail(502, "Invalid test customer response.");
+  await db
+    .prepare(
+      "INSERT INTO billing_customers VALUES(?,?) ON CONFLICT(tenant) DO NOTHING",
+    )
+    .run(tenant, customer.id);
+  return (
+    await db
+      .prepare("SELECT customer FROM billing_customers WHERE tenant=?")
+      .get(tenant)
+  ).customer;
+}
+app.get("/v1/billing/invoices", accountOnly, async (req, res) => {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key?.startsWith("sk_test_"))
+    fail(503, "Stripe test billing is not configured.");
+  const stored = await db
+    .prepare("SELECT customer FROM billing_customers WHERE tenant=?")
+    .get(req.tenant);
+  if (!stored) return res.json({ mode: "test", invoices: [] });
+  const response = await fetch(
+    "https://api.stripe.com/v1/invoices?" +
+      new URLSearchParams({ customer: stored.customer, limit: "25" }),
+    {
+      headers: { authorization: "Bearer " + key },
+      signal: AbortSignal.timeout(6000),
+    },
+  ).catch(() => null);
+  if (!response?.ok) fail(502, "Stripe test invoices unavailable.");
+  const { data } = await response.json();
+  if (
+    !Array.isArray(data) ||
+    data.some((i) => i.livemode !== false || i.customer !== stored.customer)
+  )
+    fail(502, "Invalid test invoice response.");
+  res.json({
+    mode: "test",
+    invoices: data.map(
+      ({ id, number, status, currency, amount_due, created }) => ({
+        id,
+        number,
+        status,
+        currency,
+        amount_due,
+        created,
+      }),
+    ),
+  });
+});
 app.post("/v1/billing/test-checkout", accountOnly, async (req, res) => {
   const {
     STRIPE_SECRET_KEY: key,
@@ -758,6 +1202,8 @@ app.post("/v1/billing/test-checkout", accountOnly, async (req, res) => {
       "line_items[0][quantity]": "1",
       success_url: target,
       cancel_url: target,
+      customer: await stripeCustomer(req.tenant, key),
+      ...(item.recurring ? {} : { "invoice_creation[enabled]": "true" }),
       client_reference_id: req.tenant,
     }),
   }).catch(() => null);

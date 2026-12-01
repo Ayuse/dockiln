@@ -248,7 +248,11 @@ export function publicSite(app) {
                   ? "PDF (up to 384 KiB)"
                   : "HTML source") +
             input +
-            '</label><p>Use fictional data. Six demo requests per hour per address. External page assets and scripts are disabled.</p><button>Generate PDF</button><output aria-live="polite"></output></form><p><a href="/playground">All tools</a> · <a href="/app">Save templates in a free workspace</a></p>',
+            "</label>" +
+            (kind === "compress"
+              ? ""
+              : '<label><input type="checkbox" name="landscape"> Landscape orientation</label><label>Document watermark (optional)<input name="watermark" maxlength="60"></label>') +
+            '<p>Use fictional data. Six demo requests per hour per address. External page assets and scripts are disabled.</p><button>Generate PDF</button><output aria-live="polite"></output></form><p><a href="/playground">All tools</a> · <a href="/app">Save templates in a free workspace</a></p>',
         ),
       );
     });
@@ -295,6 +299,25 @@ export function publicSite(app) {
           payload.html = (await publicRequest(input)).html;
         else if (kind === "html") payload.html = input;
         else throw new Error("Unknown public tool.");
+      }
+      if (kind !== "compress") {
+        if (
+          req.body.landscape !== undefined &&
+          typeof req.body.landscape !== "boolean"
+        )
+          throw Error("Choose a valid orientation.");
+        if (req.body.landscape)
+          payload.page = { ...payload.page, landscape: true };
+        if (req.body.watermark) {
+          if (
+            typeof req.body.watermark !== "string" ||
+            !/^[ -~]{1,60}$/.test(req.body.watermark)
+          )
+            throw Error(
+              "Use up to 60 printable ASCII characters for the watermark.",
+            );
+          payload.processing = { watermark: { text: req.body.watermark } };
+        }
       }
       const pdf = await render(payload);
       res

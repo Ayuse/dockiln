@@ -54,3 +54,7 @@ Use `og` for 1200 × 630, `square` for 1080 × 1080 or `story` for 1080 × 1920.
 | `css` | Additional CSS applied inside the isolated browser |
 
 Invalid options return **422** before admission. A missing selector can instead produce a failed job after admission. Read the job's `error` field. All output formats share a 16 MiB render limit.
+
+## Parity review build
+
+The 1.1 review API adds HTML templates, PDF processing, bounded rendering and additional delivery options. See the [canonical migration guide](https://doc-kiln.mintlify.site/pdfshift-migration) for version-specific configuration and examples.

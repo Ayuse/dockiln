@@ -36,7 +36,12 @@ document.querySelector("form")?.addEventListener("submit", async (event) => {
         body: JSON.stringify(
           contact
             ? Object.fromEntries(data)
-            : { kind: form.dataset.kind, input },
+            : {
+                kind: form.dataset.kind,
+                input,
+                landscape: data.has("landscape"),
+                watermark: data.get("watermark") || "",
+              },
         ),
       },
     );

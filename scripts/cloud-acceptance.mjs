@@ -333,3 +333,77 @@ test("offline SQLite cutover keeps account history and downloads; refuses a none
     "?alt=media";
   assert.deepEqual(Buffer.from(await (await fetch(url)).arrayBuffer()), bytes);
 });
+
+test("customer GCS uses a separate configured bucket, protected credentials, signed URL and expiry cleanup", async () => {
+  const { generateKeyPairSync } = await import("node:crypto");
+  const pem = generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ format: "pem", type: "pkcs8" })
+    .toString();
+  const t = randomUUID(),
+    artifact = randomUUID(),
+    bucket = "customer-docs-fixture";
+  process.env.WEBHOOK_ENCRYPTION_KEY = env.WEBHOOK_ENCRYPTION_KEY;
+  const { configure, destination, store, load } = await import(
+    "../storage.mjs"
+  );
+  const { expireOutputs } = await import("../worker.mjs");
+  const config = {
+    provider: "gcs",
+    projectId: "customer-fixture",
+    bucket,
+    clientEmail: "docs@customer-fixture.iam.gserviceaccount.com",
+    privateKey: pem,
+  };
+  await db
+    .prepare("INSERT INTO tenants VALUES(?,?,?,?)")
+    .run(t, "bucket@example.test", "fixture", Date.now());
+  const safe = await configure(t, config),
+    cipher = await destination(t);
+  assert.equal(safe.provider, "gcs");
+  assert.ok(!JSON.stringify(safe).includes("PRIVATE"));
+  assert.ok(!cipher.includes(pem));
+  await assert.rejects(
+    store(t, artifact, Buffer.from("fixture"), "object", "pdf", cipher),
+    /GCS delivery failed/,
+  );
+  assert.ok(
+    (
+      await fetch(
+        process.env.DOCKILN_LOCAL_GCS +
+          "/storage/v1/b?project=customer-fixture",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: bucket }),
+        },
+      )
+    ).ok,
+  );
+  const content = Buffer.from("private customer fixture");
+  assert.equal(
+    await store(t, artifact, content, "object", "pdf", cipher),
+    "object",
+  );
+  const source = JSON.stringify({ destination: cipher });
+  const row = {
+    id: artifact,
+    tenant: t,
+    format: "pdf",
+    storage: "object",
+    source,
+  };
+  assert.deepEqual(await load(row), content);
+  assert.match(await load(row, true), /X-Goog-Signature=/);
+  await db
+    .prepare(
+      "INSERT INTO jobs(id,tenant,source,status,storage,created,updated,expires_at) VALUES(?,?,?,'completed','object',0,0,1)",
+    )
+    .run(artifact, t, source);
+  await expireOutputs();
+  assert.equal(
+    (await db.prepare("SELECT storage FROM jobs WHERE id=?").get(artifact))
+      .storage,
+    null,
+  );
+  await assert.rejects(load(row));
+});

@@ -23,3 +23,7 @@ A key can work with templates, submit jobs, read history and download files from
 ## Rotate or revoke
 
 Create a replacement key, update your secret store and verify it with the usage request above. Revoke the old key in Settings. Subsequent requests using the revoked key return **401**. A valid key from another workspace cannot retrieve your document or template by ID.
+
+## Parity review build
+
+The 1.1 review API adds HTML templates, PDF processing, bounded rendering and additional delivery options. See the [canonical migration guide](https://doc-kiln.mintlify.site/pdfshift-migration) for version-specific configuration and examples.

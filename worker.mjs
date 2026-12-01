@@ -2,8 +2,10 @@ import { notify } from "./cloud/tasks.mjs";
 import { db, transaction, now, id } from "./db.mjs";
 import { render } from "./render-client.mjs";
 import { publicRequest } from "./outbound.mjs";
-import { store } from "./storage.mjs";
+import { store, removeOutput } from "./storage.mjs";
 import { unseal, sign } from "./webhooks.mjs";
+import { decodeSource } from "./job-source.mjs";
+import { materialize } from "./source-assets.mjs";
 import { processPdf } from "./pdf-processing.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 async function claim(key) {
@@ -25,58 +27,87 @@ async function claim(key) {
   });
 }
 async function finish(job, status, error, storage) {
-  const eventId = await transaction(async () => {
+  const eventIds = await transaction(async () => {
+    const { filename, destination, fenced, callback } = decodeSource(
+      job.source,
+    );
     const updated = await db
       .prepare(
-        "UPDATE jobs SET status=?,error=?,storage=?,updated=? WHERE id=? AND status='running' AND attempts=?",
+        "UPDATE jobs SET status=?,error=?,storage=?,source=?,updated=? WHERE id=? AND status='running' AND attempts=?",
       )
-      .run(status, error, storage, now(), job.id, job.attempts + 1);
+      .run(
+        status,
+        error,
+        storage,
+        JSON.stringify({ filename, destination, fenced }),
+        now(),
+        job.id,
+        job.attempts + 1,
+      );
     if (!updated.changes) return;
     const hook = await db
       .prepare("SELECT url,secret FROM hooks WHERE tenant=?")
       .get(job.tenant);
-    if (!hook) return;
-    const event = id();
-    const payload = JSON.stringify({
-      id: event,
-      type: "document." + status,
-      document: {
-        id: job.id,
-        status,
-        error,
-        download:
-          status === "completed"
-            ? "/v1/documents/" +
-              job.id +
-              (job.format === "pdf" ? "/pdf" : "/file")
-            : null,
-      },
-    });
-    await db
-      .prepare(
-        "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
-      )
-      .run(event, job.id, hook.url, hook.secret, payload, now());
-    return event;
+    const events = [];
+    const targets = [hook, callback].filter(Boolean);
+    for (const target of targets) {
+      const event = id();
+      const payload = JSON.stringify({
+        id: event,
+        type: "document." + status,
+        document: {
+          id: job.id,
+          status,
+          error,
+          download:
+            status === "completed"
+              ? "/v1/documents/" +
+                job.id +
+                (job.format === "pdf" ? "/pdf" : "/file")
+              : null,
+        },
+      });
+      await db
+        .prepare(
+          "INSERT INTO deliveries(id,job,url,secret,payload,next) VALUES(?,?,?,?,?,?)",
+        )
+        .run(event, job.id, target.url, target.secret, payload, now());
+      events.push(event);
+    }
+    return events;
   });
-  if (eventId) await notify("delivery", eventId);
+  for (const event of eventIds || []) await notify("delivery", event);
 }
 async function processJob(job) {
   try {
     if (job.attempts >= 3) throw Error("Job recovery limit reached.");
-    const input = JSON.parse(job.source);
-    if (input.url) input.html = (await publicRequest(input.url)).html;
+    const input = decodeSource(job.source);
+    const pageSource =
+      input.url || input.html
+        ? await materialize(
+            input,
+            input.auth ? JSON.parse(unseal(input.auth)) : undefined,
+          )
+        : {};
     let pdf = await render({
       definition: input.definition,
       data: input.data,
       page: input.page,
-      html: input.html,
+      ...pageSource,
       format: job.format,
       controls: input.controls,
       print: input.print,
       processing: input.processing,
+      sandbox: Boolean(job.sandbox),
     });
-    if (input.compress || input.protection) pdf = await processPdf(pdf, input.protection ? { protection: JSON.parse(unseal(input.protection)) } : {}, input.compress);
+    if (input.compress || input.protection)
+      pdf = await processPdf(
+        pdf,
+        input.protection
+          ? { protection: JSON.parse(unseal(input.protection)) }
+          : {},
+        input.compress,
+      );
     const storage = await store(
       job.tenant,
       input.fenced ? job.id + "-a" + (job.attempts + 1) : job.id,
@@ -155,7 +186,30 @@ export async function handleJob(key) {
   const row = await db.prepare("SELECT status FROM jobs WHERE id=?").get(key);
   return !row || ["failed", "completed"].includes(row.status);
 }
+export async function expireOutputs() {
+  await db
+    .prepare("DELETE FROM request_logs WHERE created<?")
+    .run(now() - 7 * 86400000);
+  const rows = await db
+    .prepare(
+      "SELECT * FROM jobs WHERE expires_at<=? AND storage IS NOT NULL AND status='completed' ORDER BY expires_at LIMIT 25",
+    )
+    .all(now());
+  for (const row of rows) {
+    try {
+      await removeOutput(row);
+      await db
+        .prepare(
+          "UPDATE jobs SET storage=NULL,source='{}' WHERE id=? AND expires_at<=?",
+        )
+        .run(row.id, now());
+    } catch {
+      console.error("Expired output deletion will retry.");
+    }
+  }
+}
 export async function reconcile(send) {
+  await expireOutputs();
   const due = await db
     .prepare(
       "SELECT id FROM jobs WHERE (status='queued' AND updated<=?) OR (status='running' AND updated<?) ORDER BY updated LIMIT 100",
@@ -180,8 +234,13 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
     process.on(signal, () => {
       stopping = true;
     });
+  let lastCleanup = 0;
   while (!stopping) {
     try {
+      if (now() - lastCleanup > 60000) {
+        lastCleanup = now();
+        await expireOutputs();
+      }
       const job = await claim();
       if (job) await processJob(job);
       const sent = await deliverOne();

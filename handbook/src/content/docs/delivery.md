@@ -22,3 +22,7 @@ Configure a public HTTPS receiver in workspace Settings and save the signing sec
 3. Parse the verified payload. Deduplicate its event ID in the same transaction as your side effect, then acknowledge with a 2xx response.
 
 Delivery retries keep the event ID stable and sign each attempt again. Retries use delays of 5 seconds, 30 seconds, 2 minutes and 10 minutes. The fifth failed attempt is terminal. Settings shows the most recent deliveries and their attempt counts. Webhook redirects are rejected.
+
+## Parity review build
+
+The 1.1 review API adds HTML templates, PDF processing, bounded rendering and additional delivery options. See the [canonical migration guide](https://doc-kiln.mintlify.site/pdfshift-migration) for version-specific configuration and examples.

@@ -17,3 +17,5 @@ Lucide React supplies interface glyphs under the ISC license with Feather-derive
 ## Documentation site
 
 Astro and Astro Starlight build the static documentation. Pagefind supplies the local search index and client. Expressive Code provides highlighted code frames and clipboard controls. The lockfile pins their versions. Notices for the distributed documentation assets are included under `/docs/licenses/`. The typography uses the same licensed Inter and JetBrains Mono files as the application. PDFShift's public documentation was visually inspected for its reading width, sidebar navigation and spacing on December 1, 2026. DocKiln's text, layouts and examples were authored for this implementation. [Visual reference](https://docs.pdfshift.io/)
+
+The review renderer uses pdf-lib 1.17.1 (MIT), parse5 8.0.0 (MIT), and sharp 0.35.6 (Apache-2.0, with independently licensed native dependencies). These are server dependencies. Their package distributions retain the upstream license files in the runtime image. The authentication composition references the public PDFShift sign-in screen. Its DocKiln wordmark, interface code and copy are original to this project.

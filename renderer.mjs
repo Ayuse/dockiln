@@ -7,16 +7,24 @@ const socket = process.env.RENDER_SOCKET || "/tmp/dockiln-render.sock";
 const httpMode = Boolean(process.env.K_SERVICE || process.env.RENDER_HTTP_PORT);
 const launcher =
   process.env.RENDER_GUARD || "/usr/local/bin/dockiln-no-network";
-if (httpMode) execFileSync(launcher, ["--check"]);
+const guarded = httpMode || process.env.ENABLE_DYNAMIC_RENDERING === "true";
+if (guarded) execFileSync(launcher, ["--check"]);
 let busy = false;
 app.get("/health", (_, res) => res.send("ready"));
-app.post("/render", express.json({ limit: "1mb" }), (req, res) => {
+app.post("/render", express.json({ limit: "3mb" }), (req, res) => {
+  if (
+    (req.body.controls?.javascript || req.body.assets?.length) &&
+    (!guarded || process.env.ENABLE_DYNAMIC_RENDERING !== "true")
+  )
+    return res
+      .status(422)
+      .json({ error: "Dynamic rendering requires a guarded opt-in renderer." });
   if (busy) return res.status(503).json({ error: "Renderer is busy." });
   busy = true;
   const child = spawn(
-    httpMode ? launcher : process.execPath,
+    guarded ? launcher : process.execPath,
     [
-      ...(httpMode ? [process.execPath] : []),
+      ...(guarded ? [process.execPath] : []),
       "--max-old-space-size=192",
       "render-job.mjs",
     ],

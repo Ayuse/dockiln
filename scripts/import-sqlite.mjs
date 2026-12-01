@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { cloudFile } from "../cloud/bucket.mjs";
 import { mediaTypes, verified } from "../output.mjs";
+import { decodeSource, encodeSource } from "../job-source.mjs";
 import { unseal } from "../webhooks.mjs";
 if (!process.env.DATABASE_URL || !process.env.GCS_BUCKET || !process.argv[2])
   throw Error(
@@ -28,6 +29,8 @@ const tables = [
   "migration_requests",
   "destinations",
   "auth_budget",
+  "request_logs",
+  "billing_customers",
 ];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 async function copyOutput(row) {
@@ -75,20 +78,24 @@ try {
           .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
           .get(table)
       ) {
-        if (table === "auth_budget") continue; // Added with the Postgres adapter
+        if (
+          ["auth_budget", "request_logs", "billing_customers"].includes(table)
+        )
+          continue; // Added with the Postgres adapter
         throw Error("Migrate the source database before import.");
       }
       for (const row of source.prepare("SELECT * FROM " + table).iterate()) {
         if (table === "hooks" || table === "deliveries") unseal(row.secret);
         if (table === "destinations") unseal(row.config);
         if (table === "jobs") {
-          const input = JSON.parse(row.source);
+          const protectedInput = Boolean(JSON.parse(row.source).sealed);
+          const input = decodeSource(row.source);
           if (input.destination) unseal(input.destination);
           if (row.status === "completed" && row.storage === "local")
             await copyOutput(row);
           if (row.status === "queued" || row.status === "running") {
             input.fenced = true;
-            row.source = JSON.stringify(input);
+            row.source = encodeSource(input, protectedInput);
           }
         }
         const columns = Object.keys(row);
