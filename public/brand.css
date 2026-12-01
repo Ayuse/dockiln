@@ -3,7 +3,7 @@
   display: inline-block;
   flex: none;
   width: 116px;
-  aspect-ratio: 1356 / 400;
+  aspect-ratio: 1136 / 240;
   background: url("/brand/logo-dark.svg") left center / contain no-repeat;
 }
 [data-theme="light"] .dk-lockup, .mk-cover .dk-lockup {

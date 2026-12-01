@@ -127,7 +127,7 @@ test("approved brand assets, manifest, responsive lockups and social metadata ac
           assert.ok(metrics.name.startsWith("DocKiln"));
           assert.ok(!metrics.text.includes("DocKiln"));
           assert.ok(
-            Math.abs(metrics.ratio - (width === 390 ? 1 : 1356 / 400)) < 0.02,
+            Math.abs(metrics.ratio - (width === 390 ? 1 : 1136 / 240)) < 0.02,
           );
           assert.ok(
             await page.evaluate(
