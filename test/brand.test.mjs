@@ -113,7 +113,7 @@ test("approved brand assets, manifest, responsive lockups and social metadata ac
             };
           });
           const asset =
-            width === 390
+            width === 390 && path !== "/"
               ? "icon.svg"
               : path === "/"
                 ? "logo-light.svg"
@@ -127,7 +127,9 @@ test("approved brand assets, manifest, responsive lockups and social metadata ac
           assert.ok(metrics.name.startsWith("DocKiln"));
           assert.ok(!metrics.text.includes("DocKiln"));
           assert.ok(
-            Math.abs(metrics.ratio - (width === 390 ? 1 : 1010 / 240)) < 0.02,
+            Math.abs(
+              metrics.ratio - (width === 390 && path !== "/" ? 1 : 1010 / 240),
+            ) < 0.02,
           );
           assert.ok(
             await page.evaluate(

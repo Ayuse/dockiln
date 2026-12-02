@@ -15,7 +15,7 @@ import {
 import { useEffect, useState } from "react";
 import DocumentSample, { type SampleKind } from "./DocumentSample";
 import HomeExamples from "./HomeExamples";
-import WorkspacePreview from "./WorkspacePreview";
+import ProductDemo from "./ProductDemo";
 import {
   Menu,
   X,
@@ -47,11 +47,10 @@ function Workflow() {
       className="mk-workflow mk-width"
       aria-labelledby="workflow-title"
     >
-      <h2 id="workflow-title">
-        From a template
-        <br />
-        <span>to a finished file.</span>
-      </h2>
+      <h2 id="workflow-title">From data to document.</h2>
+      <p className="mk-lead">
+        Build the layout once. Let your data do the rest.
+      </p>
       <div className="mk-cards">
         <article className="mk-card">
           <div className="mk-art mk-layout-art" aria-hidden="true">
@@ -268,11 +267,21 @@ function Features() {
     <section id="features" className="mk-band">
       <div className="mk-width mk-section">
         <p className="mk-eyebrow">Product</p>
-        <h2>Control what goes on the page.</h2>
+        <h2>More than a PDF.</h2>
         <div className="mk-feature-grid">
           {capabilities.map(([Icon, title, copy, href, label]) => (
             <article key={title}>
-              <Icon aria-hidden="true" />
+              <div className="mk-feature-art" aria-hidden="true">
+                <div className="mk-feature-mini">
+                  <Icon size={30} />
+                  <span>{title}</span>
+                  <div className="mk-mini-lines">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                </div>
+              </div>
               <h3>{title}</h3>
               <p>{copy}</p>
               <a href={href}>{label}</a>
@@ -425,11 +434,11 @@ const footer = {
 function Actions() {
   return (
     <div className="mk-actions">
-      <a className="mk-cta" href="#api-example">
-        Integrate the API
+      <a className="mk-cta" href="/register">
+        Get started
       </a>
-      <a className="mk-secondary" href="#templates">
-        Start with a template
+      <a className="mk-secondary" href="/playground">
+        Try the playground
       </a>
     </div>
   );
@@ -473,9 +482,9 @@ export default function Marketing() {
               }
             }}
           >
-            <a href="#features">Product</a>
-            <a href="#templates">Templates &amp; tools</a>
-            <a href="#developers">Developers &amp; docs</a>
+            <a href="#features">Features</a>
+            <a href="#templates">Templates</a>
+            <a href="#developers">Developers</a>
             <a href="#pricing">Pricing</a>
             <button
               type="button"
@@ -487,7 +496,7 @@ export default function Marketing() {
             </button>
             <a href="/login">Log in</a>
             <a className="mk-cta mk-nav-cta" href="/register">
-              Register
+              Get started
             </a>
           </nav>
         </header>
@@ -503,32 +512,16 @@ export default function Marketing() {
                 Document generation for apps &amp; workflows
               </p>
               <h1>
-                Your data.
+                Beautiful documents.
                 <br />
-                <span>Beautiful documents.</span>
+                <span>Without the busywork.</span>
               </h1>
-              <p>
-                Generate invoices, customer reports and certificates from your
-                app or workflow. Give your small SaaS team or automation agency
-                a PDF pipeline without maintaining the infrastructure.
-              </p>
+              <p>Give your data a template. Get a document worth sending.</p>
               <Actions />
             </div>
-            <a className="mk-printer" href="/sample-invoice.pdf">
-              <img
-                src="/home-printer.webp"
-                width="1152"
-                height="864"
-                fetchPriority="high"
-                alt="Mint-green desktop printer feeding a printed invoice"
-              />
-              <span>
-                <FileText size={16} />
-                View sample invoice
-              </span>
-            </a>
           </section>
         </div>
+        <ProductDemo />
         <section className="mk-templates" aria-label="Template starters">
           <div className="mk-width mk-template-row">
             <h2>Starters</h2>
@@ -551,11 +544,10 @@ export default function Marketing() {
           </div>
         </section>
         <Gallery />
-        <HomeExamples />
-        <Workflow />
-        <Automation />
-        <WorkspacePreview />
         <Features />
+        <Workflow />
+        <HomeExamples />
+        <Automation />
         <section id="developers" className="mk-width mk-section">
           <p className="mk-eyebrow">Developer resources</p>
           <h2>Build your first integration.</h2>
@@ -587,9 +579,9 @@ export default function Marketing() {
         </section>
         <Pricing />
         <section className="mk-faq mk-width mk-section">
-          <h2>Questions before you build</h2>
+          <h2>FAQ</h2>
           {faq.map(([q, a]) => (
-            <details key={q}>
+            <details key={q} open>
               <summary>{q}</summary>
               <p>{a}</p>
             </details>
