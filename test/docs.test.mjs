@@ -66,7 +66,8 @@ test("docs navigation, local search, clipboard and documented PDF workflow", asy
     const links = await page.$$eval(".sidebar a[href^='/docs/']", (els) => [
       ...new Set(els.map((el) => el.href)),
     ]);
-    assert.equal(links.length, 8);
+    assert.equal(links.length, 9);
+    assert.ok(links.includes(origin + "/docs/open-source/"));
     for (const link of links) {
       const r = await fetch(link);
       assert.equal(r.status, 200);

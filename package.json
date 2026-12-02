@@ -1,9 +1,9 @@
 {
   "name": "dockiln",
   "version": "1.0.0",
-  "description": "DocKiln — document generation, reusable templates, and PDF APIs.",
+  "description": "DocKiln \u2014 document generation, reusable templates, and PDF APIs.",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "start": "node server.mjs",
     "worker": "node worker.mjs",
     "renderer": "node renderer.mjs",
@@ -73,5 +73,6 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }
