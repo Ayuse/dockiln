@@ -1,5 +1,7 @@
 # Third-party notices
 
+DocKiln original code is licensed under AGPL-3.0-only; see `LICENSE`. This does not replace the independent licenses below. Copyright © 2026 DocKiln contributors.
+
 ## Design research
 
 The Supabase repository was inspected at commit `64433ecf691cec09125965bebaeec6e9d2afd491`. The root LICENSE is Apache-2.0 and packages/ui/package.json declares MIT. The shadcn Button source uses Radix Slot and a size/variant matrix. DocKiln implements the corresponding accessible control variants with native elements, a 40 px target, and original CSS. No files, trademarks, brand assets or font files were copied from Supabase. This avoids applying the root license to separately licensed assets. [Pinned source](https://github.com/supabase/supabase/tree/64433ecf691cec09125965bebaeec6e9d2afd491) · [UI button](https://github.com/supabase/supabase/blob/64433ecf691cec09125965bebaeec6e9d2afd491/packages/ui/src/components/shadcn/ui/button.tsx)
@@ -21,3 +23,7 @@ Astro and Astro Starlight build the static documentation. Pagefind supplies the 
 The review renderer uses pdf-lib 1.17.1 (MIT), parse5 8.0.0 (MIT), and sharp 0.35.6 (Apache-2.0, with independently licensed native dependencies). These are server dependencies. Their package distributions retain the upstream license files in the runtime image. The authentication composition references the public PDFShift sign-in screen. Its DocKiln wordmark, interface code and copy are original to this project.
 
 The approved DocKiln logo artwork and outlined Inter wordmark are reproduced from [Ayuse/dockiln-docs at 9d17c66](https://github.com/Ayuse/dockiln-docs/tree/9d17c66/brand). The source notes and Inter license ship in `public/brand/`.
+
+## Homepage visual reference
+
+Rakazo was inspected as a visual reference for spacing, hierarchy and product presentation. DocKiln uses its own copy, interface implementation and branding; Rakazo brand assets and proprietary fonts are not distributed.

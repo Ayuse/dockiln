@@ -625,6 +625,7 @@ function Workspace({
           ))}
         </nav>
         <a href="/docs">API documentation →</a>
+        <a href="https://github.com/Ayuse/dockiln">Source code · AGPL-3.0</a>
       </aside>
       <main className="desk">
         <div className="row top">

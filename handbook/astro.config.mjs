@@ -26,6 +26,7 @@ export default defineConfig({
             { slug: "", label: "Overview" },
             "quickstart",
             "authentication",
+            "open-source",
           ],
         },
         {

@@ -25,6 +25,9 @@ import {
   Image,
   BookOpen,
   ShieldCheck,
+  Code2,
+  Server,
+  Cloud,
 } from "lucide-react";
 import { presets } from "../templates.mjs";
 import Brand from "./Brand";
@@ -382,7 +385,58 @@ function Pricing() {
     </section>
   );
 }
+function OpenSource() {
+  return (
+    <section
+      id="open-source"
+      className="mk-open-source mk-width mk-section"
+      aria-labelledby="open-source-title"
+    >
+      <p className="mk-eyebrow">Open source. Yours to run.</p>
+      <h2 id="open-source-title">Your documents. Your choice.</h2>
+      <p className="mk-lead">
+        Inspect the code, make it your own, or let us handle the infrastructure.
+      </p>
+      <div className="mk-resources">
+        <a href="https://github.com/Ayuse/dockiln">
+          <Code2 aria-hidden="true" />
+          <h3>Built in the open</h3>
+          <p>
+            AGPL-3.0 licensed. Explore the source, report an issue, or
+            contribute an improvement.
+          </p>
+          <span>View source on GitHub</span>
+        </a>
+        <a href="/docs/deployment/">
+          <Server aria-hidden="true" />
+          <h3>Self-host it</h3>
+          <p>
+            Run the workspace, API and renderer with Docker. Your
+            infrastructure, your configuration. No software license fee.
+          </p>
+          <span>Read the self-hosting guide</span>
+        </a>
+        <a href="/register">
+          <Cloud aria-hidden="true" />
+          <h3>Leave hosting to us</h3>
+          <p>
+            Use the hosted workspace and API. Paid managed hosting is planned;
+            billing is currently in test mode.
+          </p>
+          <span>Try the hosted workspace</span>
+        </a>
+      </div>
+      <a className="mk-open-source-details" href="/docs/open-source/">
+        How licensing and hosting work
+      </a>
+    </section>
+  );
+}
 const faq = [
+  [
+    "Is DocKiln open source?",
+    "Yes. DocKiln is licensed under AGPL-3.0. You can inspect the source, contribute and self-host it, including for commercial use under the license. Modified versions offered over a network must offer their corresponding source to users. Paid managed hosting is planned; billing is currently test-only.",
+  ],
   [
     "Do I need to run Chromium or a PDF worker?",
     "DocKiln runs the renderer and job queue. Your backend sends a document request and stores the job ID. It can check the status later while your app keeps serving customers.",
@@ -416,6 +470,8 @@ const footer = {
     ["Pricing and usage", "/pricing"],
   ],
   Developers: [
+    ["Source on GitHub", "https://github.com/Ayuse/dockiln"],
+    ["Open source and hosting", "/docs/open-source/"],
     ["API quickstart", "https://doc-kiln.mintlify.site/quickstart"],
     ["OpenAPI specification", "/openapi.json"],
     ["Rendering handbook", "/docs/"],
@@ -427,6 +483,7 @@ const footer = {
     ["PDFShift migration", "https://doc-kiln.mintlify.site/pdfshift-migration"],
   ],
   Legal: [
+    ["AGPL-3.0 license", "https://github.com/Ayuse/dockiln/blob/main/LICENSE"],
     ["Data practices", "/legal/data-practices"],
     ["Third-party notices", "/legal/notices"],
   ],
@@ -486,6 +543,7 @@ export default function Marketing() {
             <a href="#templates">Templates</a>
             <a href="#developers">Developers</a>
             <a href="#pricing">Pricing</a>
+            <a href="#open-source">Open source</a>
             <button
               type="button"
               data-theme-toggle
@@ -508,9 +566,7 @@ export default function Marketing() {
             aria-label="Document generation"
           >
             <div className="mk-hero-copy">
-              <p className="mk-kicker">
-                Document generation for apps &amp; workflows
-              </p>
+              <p className="mk-kicker">Open-source document generation</p>
               <h1>
                 Beautiful documents.
                 <br />
@@ -577,6 +633,7 @@ export default function Marketing() {
             ))}
           </div>
         </section>
+        <OpenSource />
         <Pricing />
         <section className="mk-faq mk-width mk-section">
           <h2>FAQ</h2>

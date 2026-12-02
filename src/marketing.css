@@ -931,6 +931,29 @@
   font-size: 14px;
   margin: 0;
 }
+.mk-open-source .mk-resources > a {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(150deg, #f3f6ff, #fff 65%);
+}
+.mk-open-source .mk-resources p {
+  font-size: 16px;
+  flex: 1;
+}
+.mk-open-source .mk-resources span {
+  display: block;
+  margin-top: 24px;
+  font-size: 14px;
+  color: #304caa;
+  font-weight: 550;
+}
+.mk-open-source-details {
+  display: inline-block;
+  margin-top: 24px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .mk-allowance {
   padding: 34px;
   border: 1px solid var(--card-rule);

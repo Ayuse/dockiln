@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   acceptance:
-    if: vars.DOCKILN_CI_ENABLED == 'true'
+    if: vars.DOCKILN_CI_ENABLED != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:

@@ -1,5 +1,25 @@
 # DocKiln
 
+**Open-source document generation. Self-host it, or use DocKiln hosting.**
+
+[Documentation](handbook/src/content/docs/index.mdx) · [Self-hosting](handbook/src/content/docs/deployment.md) · [Contributing](CONTRIBUTING.md) · [AGPL-3.0 license](LICENSE)
+
+![DocKiln workspace preview](docs/screenshots/rakazo-redesign/desktop.jpg)
+
+## Open source and hosting
+
+DocKiln's application is licensed under **AGPL-3.0-only**. Run it on your own infrastructure, inspect the code, and contribute improvements. Commercial use is allowed under the license. If you modify DocKiln and let users interact with that version over a network, you must prominently offer those users its corresponding source under AGPL-3.0. The [license](LICENSE) governs the details; third-party components retain their own licenses.
+
+| Self-hosted | DocKiln hosting |
+| --- | --- |
+| Run the application, worker and renderer with Docker Compose | Use the hosted workspace and API |
+| You manage infrastructure, updates, backups and availability | The service operator manages infrastructure |
+| No DocKiln software license fee; your infrastructure costs still apply | Paid managed hosting is planned; billing is currently test-only |
+| Set your own instance's quotas and configuration | Hosted usage limits are shown in the workspace |
+
+There is no separate proprietary enterprise directory or production license key requirement in this repository. Connecting your app to the HTTP API does not itself license your app or document content under AGPL. The license does not automatically grant rights to use the DocKiln brand to imply an official service; see [trademarks](TRADEMARKS.md).
+
+
 **Your data. Beautiful documents.** Create a reusable template, preview it with the browser’s Typst WASM compiler, publish a version, then generate a PDF through the workspace or REST API. Chromium handles static HTML, public URL snapshots and image output. This standalone project has no analytics SDK.
 
 ## Run locally
@@ -7,6 +27,8 @@
 Requires Docker Engine with the Compose plugin. Copy the example environment and build the stack.
 
 ```sh
+git clone https://github.com/Ayuse/dockiln.git
+cd dockiln
 cp .env.example .env
 docker compose up --build -d
 curl --fail http://localhost:3000/health
@@ -57,3 +79,9 @@ Use the [Vercel, Cloud Run and Neon runbook](docs/cloud-deployment.md) for the s
 ## Documentation site
 
 Open `/docs/` on a running instance. The handbook uses Astro Starlight at build time, with local Pagefind search and highlighted, copyable examples. Edit articles under `handbook/src/content/docs`. Run `npm run build` to build the application and handbook, or `npm run build:docs` to rebuild just the documentation in an existing build. Run `node --test test/docs.test.mjs` after building to verify search, mobile navigation and the copy-to-PDF quickstart against real local services.
+
+## Community
+
+Use [issues](https://github.com/Ayuse/dockiln/issues) for reproducible bugs and focused feature requests. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and follow the [community guidelines](CODE_OF_CONDUCT.md). Security issues follow the private reporting process in [SECURITY.md](SECURITY.md).
+
+Copyright © 2026 DocKiln contributors. Distributed under [AGPL-3.0-only](LICENSE), without warranty. See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed dependencies and assets.
