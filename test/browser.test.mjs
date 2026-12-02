@@ -210,12 +210,15 @@ test("mobile landing, workspace registration, starter editor and live WASM PDF",
     await tab.waitForSelector(".stats");
     await tab.goto(url);
     await capture("home");
+    await tab.goto(url + "/design-system");
+    await tab.evaluate(() => {
+      document.documentElement.dataset.theme = "dark";
+    });
     await tab.click("[data-theme-toggle]");
     assert.equal(
       await tab.evaluate(() => document.documentElement.dataset.theme),
       "light",
     );
-    await tab.goto(url + "/design-system");
     await tab.locator("::-p-text(Open dialog)").click();
     await tab.keyboard.press("Escape");
     assert.equal(await tab.$eval("dialog", (d) => d.open), false);
