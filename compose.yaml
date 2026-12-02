@@ -45,7 +45,8 @@ services:
     volumes: ["ipc:/run/dockiln"]
     mem_limit: 768m
     cpus: 1.5
-    pids_limit: 128
+    # Chromium's PDF pipeline needs more than 128 threads including its helpers.
+    pids_limit: 256
     environment: {ENABLE_DYNAMIC_RENDERING: "${ENABLE_DYNAMIC_RENDERING:-false}", HOME: /tmp, XDG_CACHE_HOME: /tmp/cache, RAYON_NUM_THREADS: "2"}
 volumes:
   data: {}

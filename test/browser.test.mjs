@@ -49,7 +49,7 @@ test("mobile landing, workspace registration, starter editor and live WASM PDF",
     await tab.goto(url);
     assert.equal(
       await tab.$eval("h1", (e) => e.textContent),
-      "Your data.Beautiful documents.",
+      "Beautiful documents.Without the busywork.",
     );
     assert.ok(
       await tab.evaluate(
