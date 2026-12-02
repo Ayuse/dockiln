@@ -21,6 +21,8 @@ npm test
 node scripts/contrast.mjs
 ```
 
+The default test command runs test files sequentially so browser-heavy fixtures do not compete for startup resources on small runners. Renderer limits remain unchanged.
+
 The full CI workflow also builds Docker images, imports the n8n example, tests a real PDF through Compose, and runs Linux cloud fixtures. These tests use disposable local services, not production credentials. UI changes should include desktop and mobile evidence. Behavior changes should include a meaningful regression test. Documentation-only changes need a successful documentation build and checked links.
 
 Explain the problem, resulting behavior, and validation in the PR. Keep unrelated refactors out of a focused fix. Update the handbook when the public API or setup process changes. Do not edit generated `dist/` output or weaken renderer isolation to make a test pass.

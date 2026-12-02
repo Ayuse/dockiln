@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "DocKiln \u2014 document generation, reusable templates, and PDF APIs.",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "start": "node server.mjs",
     "worker": "node worker.mjs",
     "renderer": "node renderer.mjs",
